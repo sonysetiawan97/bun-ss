@@ -119,6 +119,20 @@ test("a body that is not JSON answers 400 VALIDATION_ERROR", async () => {
   });
 });
 
+test("invalid JSON is reported with the wrong path parameter and query", async () => {
+  const res = await post("/items/1?dry=maybe", "{");
+  expect(res.status).toBe(400);
+  const { error } = (await res.json()) as {
+    error: { code: string; details: { field: string }[] };
+  };
+  expect(error.code).toBe("VALIDATION_ERROR");
+  expect(error.details.map((d) => d.field).sort()).toEqual([
+    "body",
+    "dry",
+    "id",
+  ]);
+});
+
 test.each(["?dry=maybe", "?dry=true&dry=true"])(
   "a wrong query string %s answers 400 INVALID_QUERY",
   async (query) => {

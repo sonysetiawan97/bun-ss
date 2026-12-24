@@ -92,14 +92,14 @@ export function route<
         "query",
         invalidQuery,
       );
-      const body =
-        definition.body &&
-        (await validate(
-          definition.body,
-          await jsonOf(request),
-          "body",
-          invalid,
-        ));
+      let body: unknown;
+      if (definition.body) {
+        // JSON has no `undefined`, so it can only mean the body did not parse.
+        const json: unknown = await request.json().catch(() => undefined);
+        if (json === undefined)
+          invalid.push({ field: "body", message: "Must be valid JSON" });
+        else body = await validate(definition.body, json, "body", invalid);
+      }
       if (invalid.length)
         throw new HttpError("VALIDATION_ERROR", "Request is invalid", [
           ...invalid,
@@ -152,16 +152,6 @@ function queryOf(request: Request) {
       return [key, values.length > 1 ? values : values[0]];
     }),
   );
-}
-
-async function jsonOf(request: Request): Promise<unknown> {
-  try {
-    return await request.json();
-  } catch {
-    throw new HttpError("VALIDATION_ERROR", "Request is invalid", [
-      { field: "body", message: "Must be valid JSON" },
-    ]);
-  }
 }
 
 async function validate(
