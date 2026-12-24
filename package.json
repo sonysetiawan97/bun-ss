@@ -1,6 +1,6 @@
 {
   "name": "bun-ss",
-  "description": "Boilerplate Bun dengan clean architecture, digunakan sebagai skeleton proyek baru",
+  "description": "Bun HTTP API boilerplate with clean architecture, used as a skeleton for new projects",
   "module": "index.ts",
   "type": "module",
   "private": true,

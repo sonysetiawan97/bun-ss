@@ -1,49 +1,58 @@
 # bun-ss
 
-Boilerplate [Bun](https://bun.com) dengan clean architecture, digunakan sebagai skeleton proyek baru.
+[Bun](https://bun.com) HTTP API boilerplate with clean architecture, used as a skeleton for new projects.
 
-## Menjalankan
+## Getting started
 
 ```bash
 bun install
 bun run start
 ```
 
-Output:
+The server listens on port 3000. Set `PORT` to change it.
+
+```bash
+curl "http://localhost:3000/greetings?name=World"
+```
+
+```json
+{"message":"Hello, World!"}
+```
+
+## API
+
+| Route            | Query parameter   | Response                                                                                |
+| ---------------- | ----------------- | --------------------------------------------------------------------------------------- |
+| `GET /greetings` | `name` (required) | `200` with `{ "message" }`, or `400` with `{ "error" }` if `name` is missing or blank |
+
+## Commands
+
+| Command             | Purpose              |
+| ------------------- | -------------------- |
+| `bun run start`     | Start the API server |
+| `bun run test`      | Run the tests        |
+| `bun run typecheck` | Check types          |
+| `bun lint`          | Find code problems   |
+| `bun fmt`           | Format the code      |
+
+## Structure
 
 ```
-Hello, World!
-```
-
-## Perintah
-
-| Perintah            | Fungsi                |
-| ------------------- | --------------------- |
-| `bun run start`     | Menjalankan aplikasi  |
-| `bun run test`      | Menjalankan test      |
-| `bun run typecheck` | Memeriksa tipe        |
-| `bun lint`          | Mencari masalah kode  |
-| `bun fmt`           | Merapikan format kode |
-
-## Struktur
-
-```
-index.ts                  Composition root: merakit semua layer
+index.ts                  Composition root: wires all layers together
 src/
-  domain/                 Aturan bisnis, tanpa dependensi ke layer lain
+  domain/                 Business rules, with no dependency on other layers
     greeting.ts
-  application/            Use case dan port (interface)
+  application/            Use cases
     greet.ts
     greet.test.ts
-  infrastructure/         Adapter: implementasi port
-    console-output.ts
+  infrastructure/         HTTP routes
+    routes.ts
+    routes.test.ts
 ```
 
-Dependensi hanya mengarah ke dalam: `infrastructure` → `application` → `domain`.
+Dependencies only point inward: `infrastructure` → `application` → `domain`.
 
-## Mengganti output
+## Adding a route
 
-1. Buat adapter baru di `src/infrastructure/` yang mengimplementasikan `GreetingOutput` dari `src/application/greet.ts`.
-2. Ganti `consoleOutput` di `index.ts` dengan adapter tersebut.
-
-Layer `domain` dan `application` tidak perlu diubah.
+1. Add the business rule in `src/domain/` and its use case in `src/application/`.
+2. Add the path and method to `routes` in `src/infrastructure/routes.ts`.

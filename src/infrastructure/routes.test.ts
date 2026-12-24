@@ -1,0 +1,22 @@
+import { afterAll, expect, test } from "bun:test";
+import { routes } from "./routes";
+
+const server = Bun.serve({ port: 0, routes });
+afterAll(() => server.stop(true));
+
+test("GET /greetings returns the greeting", async () => {
+  const res = await fetch(new URL("/greetings?name=Ada%20Lovelace", server.url));
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ message: "Hello, Ada Lovelace!" });
+});
+
+test.each(["/greetings", "/greetings?name=%20"])("GET %s rejects a missing or blank name", async (path) => {
+  const res = await fetch(new URL(path, server.url));
+  expect(res.status).toBe(400);
+  expect(await res.json()).toEqual({ error: "Name must not be empty" });
+});
+
+test("unknown path returns 404", async () => {
+  const res = await fetch(new URL("/unknown", server.url));
+  expect(res.status).toBe(404);
+});

@@ -1,4 +1,5 @@
-import { greet } from "./src/application/greet";
-import { consoleOutput } from "./src/infrastructure/console-output";
+import { routes } from "./src/infrastructure/routes";
 
-greet("World", consoleOutput);
+const server = Bun.serve({ routes });
+
+console.log(`Listening on ${server.url}`);

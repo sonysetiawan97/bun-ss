@@ -1,9 +1,9 @@
 import { createGreeting } from "../domain/greeting";
 
-export interface GreetingOutput {
-  show(message: string): void;
+export interface GreetingResult {
+  message: string;
 }
 
-export function greet(name: string, output: GreetingOutput): void {
-  output.show(createGreeting(name));
+export function greet(name: string): GreetingResult {
+  return { message: createGreeting(name) };
 }
