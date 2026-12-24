@@ -1,23 +1,49 @@
 # bun-test-001
 
-To install dependencies:
+Hello world dengan prinsip clean architecture, memakai [Bun](https://bun.com).
+
+## Menjalankan
 
 ```bash
 bun install
+bun run start
 ```
 
-To run:
+Output:
 
-```bash
-bun run index.ts
+```
+Hello, World!
 ```
 
-To type check:
+## Perintah
 
-```bash
-bun check
+| Perintah            | Fungsi                |
+| ------------------- | --------------------- |
+| `bun run start`     | Menjalankan aplikasi  |
+| `bun run test`      | Menjalankan test      |
+| `bun run typecheck` | Memeriksa tipe        |
+| `bun lint`          | Mencari masalah kode  |
+| `bun fmt`           | Merapikan format kode |
+
+## Struktur
+
+```
+index.ts                  Composition root: merakit semua layer
+src/
+  domain/                 Aturan bisnis, tanpa dependensi ke layer lain
+    greeting.ts
+  application/            Use case dan port (interface)
+    greet.ts
+    greet.test.ts
+  infrastructure/         Adapter: implementasi port
+    console-output.ts
 ```
 
-Run `bun lint` to find problems in the code and `bun fmt` to format it.
+Dependensi hanya mengarah ke dalam: `infrastructure` → `application` → `domain`.
 
-This project was created using `bun init` in bun v1.5.0. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+## Mengganti output
+
+1. Buat adapter baru di `src/infrastructure/` yang mengimplementasikan `GreetingOutput` dari `src/application/greet.ts`.
+2. Ganti `consoleOutput` di `index.ts` dengan adapter tersebut.
+
+Layer `domain` dan `application` tidak perlu diubah.

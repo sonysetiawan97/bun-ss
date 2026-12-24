@@ -9,6 +9,8 @@ test("sends the greeting to the output", () => {
 
 test("rejects an empty name without output", () => {
   const shown: string[] = [];
-  expect(() => greet("  ", { show: (message) => shown.push(message) })).toThrow("Name must not be empty");
+  expect(() => greet("  ", { show: (message) => shown.push(message) })).toThrow(
+    "Name must not be empty",
+  );
   expect(shown).toEqual([]);
 });

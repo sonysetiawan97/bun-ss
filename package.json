@@ -1,9 +1,12 @@
 {
   "name": "bun-test-001",
+  "description": "Hello world with clean architecture on Bun",
   "module": "index.ts",
   "type": "module",
   "private": true,
   "scripts": {
+    "start": "bun index.ts",
+    "test": "bun test",
     "typecheck": "bun check"
   },
   "devDependencies": {
