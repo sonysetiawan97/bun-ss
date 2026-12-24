@@ -8,7 +8,8 @@ export type Level = "debug" | "info" | "warn" | "error";
 export function createLogger(write: Destination, context: Fields = {}) {
   const at = (level: Level) => (message: string, fields?: Fields) => {
     const own = { time: new Date().toISOString(), level, message };
-    write(encode({ ...context, ...fields, ...own }, own));
+    const line = [context, fields, own].flatMap(entries);
+    write(encode(Object.fromEntries(line)));
   };
   return {
     debug: at("debug"),
@@ -18,23 +19,36 @@ export function createLogger(write: Destination, context: Fields = {}) {
   };
 }
 
+const unencodable = "[Unencodable]";
+
+// Spreading would run the getters before anything could catch them.
+function entries(source: Fields = {}): [string, unknown][] {
+  return Object.keys(source).map((key) => {
+    try {
+      return [key, source[key]];
+    } catch {
+      return [key, unencodable];
+    }
+  });
+}
+
 // A field must never make the logger throw: the caller may already hold a finished response.
-function encode(line: Fields, own: Fields): string {
+function encode(line: Fields): string {
+  // `JSON.stringify` would call it on the line itself and replace every field.
+  if (typeof line.toJSON === "function") delete line.toJSON;
   try {
     return JSON.stringify(line, readable());
-  } catch (error) {
-    // Something like a throwing `toJSON`: keep the fields that are not objects.
-    const plain = Object.entries(line).filter(
-      ([, value]) => typeof value !== "object",
-    );
-    return JSON.stringify(
-      {
-        ...Object.fromEntries(plain),
-        ...own,
-        encodingError: String(error),
-      },
-      readable(),
-    );
+  } catch {
+    // What the replacer cannot guard, such as a structure too deep to write.
+    const fields = Object.entries(line).map(([key, value]) => {
+      try {
+        JSON.stringify(value, readable());
+        return [key, value];
+      } catch {
+        return [key, unencodable];
+      }
+    });
+    return JSON.stringify(Object.fromEntries(fields), readable());
   }
 }
 
@@ -47,15 +61,51 @@ function readable() {
     if (typeof value !== "object" || value === null) return value;
     while (open.length && open.at(-1)!.written !== this) open.pop();
     if (open.some(({ source }) => source === value)) return "[Circular]";
-    const written = plainError(value);
-    open.push({ source: value, written });
-    return written;
+    try {
+      const written = guarded(plainError(value));
+      open.push({ source: value, written });
+      return written;
+    } catch {
+      return unencodable;
+    }
   };
+}
+
+// A copy whose values are read one at a time, so a throwing getter or `toJSON` loses only itself.
+function guarded(value: object): object {
+  if (
+    value instanceof Number ||
+    value instanceof String ||
+    value instanceof Boolean
+  )
+    return value;
+  const source = value as Record<string, unknown>;
+  const read = (key: string) => ({
+    toJSON() {
+      try {
+        const child = source[key] as { toJSON?: unknown } | null | undefined;
+        return typeof child?.toJSON === "function" ? child.toJSON(key) : child;
+      } catch {
+        return unencodable;
+      }
+    },
+  });
+  if (Array.isArray(value))
+    return Array.from(value, (_, index) => read(String(index)));
+  return Object.fromEntries(Object.keys(value).map((key) => [key, read(key)]));
 }
 
 // The name, message and stack of an Error are not enumerable, so JSON would give `{}`.
 function plainError(value: object) {
   if (!(value instanceof Error)) return value;
-  const { name, message, stack, cause } = value;
-  return { name, message, stack, cause };
+  const { name, message, stack } = value;
+  // `cause` stays unread here, so `guarded` can catch it on its own.
+  return {
+    name,
+    message,
+    stack,
+    get cause() {
+      return value.cause;
+    },
+  };
 }

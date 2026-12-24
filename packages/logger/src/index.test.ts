@@ -81,16 +81,92 @@ test("an Error that is its own cause is marked", () => {
   });
 });
 
-test("a field that cannot be encoded still gives a line", () => {
-  const value = {
-    toJSON() {
+const failing = {
+  toJSON() {
+    throw new Error("no");
+  },
+};
+
+test("a failing cause is marked, the Error around it is kept", () => {
+  const error = new Error("broken", { cause: failing });
+  expect(logged(error).value).toMatchObject({
+    message: "broken",
+    stack: expect.stringContaining("broken"),
+    cause: "[Unencodable]",
+  });
+});
+
+test("only the failing value is replaced", () => {
+  const getter = {
+    get id(): number {
       throw new Error("no");
     },
+    ok: 1,
   };
+  const proxy = new Proxy(
+    {},
+    {
+      ownKeys() {
+        throw new Error("no");
+      },
+    },
+  );
+  const value = { list: [failing, 2], getter, proxy, other: { id: 3 } };
   expect(logged(value)).toMatchObject({
-    level: "error",
     message: "failed",
     requestId: "req-1",
-    encodingError: "Error: no",
+    value: {
+      list: ["[Unencodable]", 2],
+      getter: { id: "[Unencodable]", ok: 1 },
+      proxy: "[Unencodable]",
+      other: { id: 3 },
+    },
+  });
+});
+
+test("a failing field keeps the other object fields", () => {
+  const { lines, write } = collect();
+  createLogger(write).info("m", { bad: failing, good: { id: 1 } });
+  expect(JSON.parse(lines[0]!)).toMatchObject({
+    bad: "[Unencodable]",
+    good: { id: 1 },
+  });
+});
+
+test("a throwing getter as a field or context field is marked", () => {
+  const thrower = (key: string) =>
+    Object.defineProperty({ kept: 1 }, key, {
+      enumerable: true,
+      get() {
+        throw new Error("no");
+      },
+    });
+  const { lines, write } = collect();
+  createLogger(write, thrower("service")).info("m", thrower("id"));
+  expect(JSON.parse(lines[0]!)).toMatchObject({
+    message: "m",
+    service: "[Unencodable]",
+    id: "[Unencodable]",
+    kept: 1,
+  });
+});
+
+test("a field named toJSON does not take over the line", () => {
+  const { lines, write } = collect();
+  createLogger(write).info("m", { toJSON: failing.toJSON, id: 1 });
+  expect(JSON.parse(lines[0]!)).toMatchObject({ message: "m", id: 1 });
+});
+
+test("values that JSON already handles are written the same way", () => {
+  const value = {
+    at: new Date("2026-12-24T10:00:00.000Z"),
+    boxed: [new Number(1), new String("a"), new Boolean(false)],
+    gaps: [undefined, () => 1],
+    skipped: undefined,
+  };
+  expect(logged(value).value).toEqual({
+    at: "2026-12-24T10:00:00.000Z",
+    boxed: [1, "a", false],
+    gaps: [null, null],
   });
 });
