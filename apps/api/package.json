@@ -6,5 +6,9 @@
   "private": true,
   "scripts": {
     "start": "bun index.ts"
+  },
+  "dependencies": {
+    "@ss/http": "workspace:*",
+    "zod": "4.6.7"
   }
 }

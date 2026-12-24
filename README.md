@@ -16,14 +16,16 @@ curl "http://localhost:3000/greetings?name=World"
 ```
 
 ```json
-{"message":"Hello, World!"}
+{ "data": { "message": "Hello, World!" }, "meta": { "requestId": "..." } }
 ```
 
 ## API
 
-| Route            | Query parameter   | Response                                                                                |
-| ---------------- | ----------------- | --------------------------------------------------------------------------------------- |
-| `GET /greetings` | `name` (required) | `200` with `{ "message" }`, or `400` with `{ "error" }` if `name` is missing or blank |
+| Route            | Query parameter   | `data` of the `200` answer |
+| ---------------- | ----------------- | -------------------------- |
+| `GET /greetings` | `name` (required) | `{ "message" }`            |
+
+Every answer has the Standard Response shape: `{ "data", "meta": { "requestId" } }`, or `{ "error": { "code", "message", "details" }, "meta" }`. A missing or blank `name` answers `400 INVALID_QUERY`. See [the API list](docs/architecture/api-list.md#standard-response).
 
 ## Commands
 
@@ -42,6 +44,7 @@ A Bun workspaces monorepo. Run every command from the repository root.
 ```
 package.json              Workspaces and root commands
 tsconfig.json             Shared by every package
+bunfig.toml               Test and coverage settings
 apps/
   api/                    The Boilerplate
     index.ts              Composition root: wires all layers together
@@ -54,6 +57,9 @@ apps/
       infrastructure/     HTTP routes
         routes.ts
         routes.test.ts
+packages/
+  http/                   @ss/http: route definitions, validation, Standard Response
+    src/
 ```
 
 Dependencies only point inward: `infrastructure` → `application` → `domain`.
@@ -61,4 +67,6 @@ Dependencies only point inward: `infrastructure` → `application` → `domain`.
 ## Adding a route
 
 1. Add the business rule in `apps/api/src/domain/` and its use case in `apps/api/src/application/`.
-2. Add the path and method to `routes` in `apps/api/src/infrastructure/routes.ts`.
+2. Define the route with `route` from `@ss/http` in `apps/api/src/infrastructure/routes.ts`: method, path, access, request schemas, response schema and handler. Add it to `toRoutes`.
+
+Access is stated on every route but not enforced yet.

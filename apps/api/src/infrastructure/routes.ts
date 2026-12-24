@@ -1,16 +1,15 @@
+import { notFound, route, toRoutes } from "@ss/http";
+import { z } from "zod";
 import { greet } from "../application/greet";
-import { EmptyNameError } from "../domain/greeting";
 
-export const routes = {
-  "/greetings": {
-    GET: (req: Request) => {
-      const name = new URL(req.url).searchParams.get("name") ?? "";
-      try {
-        return Response.json(greet(name));
-      } catch (error) {
-        if (!(error instanceof EmptyNameError)) throw error;
-        return Response.json({ error: error.message }, { status: 400 });
-      }
-    },
-  },
-};
+const greetings = route({
+  method: "GET",
+  path: "/greetings",
+  access: "public",
+  query: z.object({ name: z.string().trim().min(1, "Name must not be empty") }),
+  response: z.object({ message: z.string() }),
+  handler: ({ query }) => greet(query.name),
+});
+
+/** Options for `Bun.serve`. */
+export const api = { routes: toRoutes([greetings]), fetch: notFound };

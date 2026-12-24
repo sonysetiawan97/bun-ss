@@ -1,5 +1,5 @@
-import { routes } from "./src/infrastructure/routes";
+import { api } from "./src/infrastructure/routes";
 
-const server = Bun.serve({ routes });
+const server = Bun.serve(api);
 
 console.log(`Listening on ${server.url}`);
