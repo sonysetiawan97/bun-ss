@@ -12,7 +12,7 @@
       },
     },
     "apps/api": {
-      "name": "@ss/api",
+      "name": "api",
       "version": "0.0.1",
       "dependencies": {
         "@ss/http": "workspace:*",
@@ -33,8 +33,6 @@
     },
   },
   "packages": {
-    "@ss/api": ["@ss/api@workspace:apps/api"],
-
     "@ss/http": ["@ss/http@workspace:packages/http"],
 
     "@ss/logger": ["@ss/logger@workspace:packages/logger"],
@@ -84,6 +82,8 @@
     "@typescript/typescript-win32-arm64": ["@typescript/typescript-win32-arm64@7.1.2", "", { "os": "win32", "cpu": "arm64" }, "sha512-rX04yghyJ/j+MHeTZ4tF+UEGxJd5ou3vN8/MhEP1HyiGwxDx+di6AWv7jfQppBW5L31d9eIraIgkI64SDwYiFA=="],
 
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.1.2", "", { "os": "win32", "cpu": "x64" }, "sha512-SNVdGaIOq1Ju3DwgbFp6ZgO3mLjR2Glav8VZkTVcfl3yrVVnU5XXKHLHzSNuuQzh/eB72A/+ekqeJ3vr8ofvgQ=="],
+
+    "api": ["api@workspace:apps/api"],
 
     "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 

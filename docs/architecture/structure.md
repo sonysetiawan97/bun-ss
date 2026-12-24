@@ -79,6 +79,7 @@ Each entry is a file in the package's `src/`, listed under `exports` in its `pac
 infrastructure  →  application  →  domain
 ```
 
+- Applications are named without a scope (`api`, `auth`); only Libraries use `@ss/`, so the two can never clash.
 - A Library never imports another Library or anything from `apps/`.
 - `apps/api` and `apps/auth` never import each other and never share a database.
 - `domain` imports nothing from the other layers.
