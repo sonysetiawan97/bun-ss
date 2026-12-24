@@ -16,6 +16,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@ss/http": "workspace:*",
+        "@ss/logger": "workspace:*",
         "zod": "4.6.7",
       },
     },
@@ -26,11 +27,17 @@
         "zod": "4.6.7",
       },
     },
+    "packages/logger": {
+      "name": "@ss/logger",
+      "version": "0.0.1",
+    },
   },
   "packages": {
     "@ss/api": ["@ss/api@workspace:apps/api"],
 
     "@ss/http": ["@ss/http@workspace:packages/http"],
+
+    "@ss/logger": ["@ss/logger@workspace:packages/logger"],
 
     "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 

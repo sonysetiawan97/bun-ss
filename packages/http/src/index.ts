@@ -1,6 +1,8 @@
 export {
   HttpError,
   notFound,
+  requestIdOf,
+  unexpectedErrorOf,
   type ErrorCode,
   type ErrorDetail,
 } from "./response.ts";

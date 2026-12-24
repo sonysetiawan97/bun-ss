@@ -27,11 +27,35 @@ export class HttpError extends Error {
   }
 }
 
+const requestIds = new WeakMap<Request, string>();
+
+/** The same request always gets the same ID, so a log line can carry it. */
 export function requestIdOf(request: Request): string {
+  let id = requestIds.get(request);
+  if (id) return id;
   const header = request.headers.get("X-Request-Id");
-  return header && /^[A-Za-z0-9._-]{1,128}$/.test(header)
-    ? header
-    : crypto.randomUUID();
+  id =
+    header && /^[A-Za-z0-9._-]{1,128}$/.test(header)
+      ? header
+      : crypto.randomUUID();
+  requestIds.set(request, id);
+  return id;
+}
+
+const unexpectedErrors = new WeakMap<Response, unknown>();
+
+/** What crashed a request, for the log. The response never holds it. */
+export function unexpectedErrorOf(response: Response): unknown {
+  return unexpectedErrors.get(response);
+}
+
+export function internalError(error: unknown, requestId: string): Response {
+  const response = failure(
+    new HttpError("INTERNAL_ERROR", "Internal server error"),
+    requestId,
+  );
+  unexpectedErrors.set(response, error);
+  return response;
 }
 
 export function success(

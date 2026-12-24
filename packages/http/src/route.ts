@@ -1,6 +1,7 @@
 import {
   failure,
   HttpError,
+  internalError,
   requestIdOf,
   success,
   type ErrorCode,
@@ -117,10 +118,7 @@ export function route<
     } catch (error) {
       if (error instanceof HttpError) return failure(error, requestId);
       console.error(requestId, error);
-      return failure(
-        new HttpError("INTERNAL_ERROR", "Internal server error"),
-        requestId,
-      );
+      return internalError(error, requestId);
     }
   }
 

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { version } from "../../package.json";
 import { greet } from "../application/greet";
 import { docsRoutes } from "./docs";
+import { logged, loggedRoutes } from "./logging";
 
 const greetings = route({
   method: "GET",
@@ -20,6 +21,6 @@ export const contract = toOpenApi(routes, { title: "bun-ss API", version });
 
 /** Options for `Bun.serve`. */
 export const api = {
-  routes: { ...toRoutes(routes), ...docsRoutes(contract) },
-  fetch: notFound,
+  routes: loggedRoutes({ ...toRoutes(routes), ...docsRoutes(contract) }),
+  fetch: logged(notFound),
 };
