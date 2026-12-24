@@ -63,6 +63,9 @@ test("the contract check fails on a body that differs from its schema", async ()
     const res = Response.json({ data, meta: { requestId: "a" } });
     await expect(checkContract(res, "GET", "/greetings")).rejects.toThrow();
   }
+});
+
+test("the contract check fails on a status that is not declared", async () => {
   await expect(
     checkContract(new Response("{}", { status: 418 }), "GET", "/greetings"),
   ).rejects.toThrow("does not declare 418");
