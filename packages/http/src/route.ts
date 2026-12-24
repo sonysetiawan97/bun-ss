@@ -78,40 +78,26 @@ export function route<
   ): Promise<Response> {
     const requestId = requestIdOf(request);
     try {
-      const invalid: ErrorDetail[] = [];
-      const invalidQuery: ErrorDetail[] = [];
-      const params = await validate(
-        definition.params,
-        rawParams,
-        "params",
-        invalid,
-      );
+      const params = await validate(definition.params, rawParams, "params");
       const query = await validate(
         definition.query,
         queryOf(request),
         "query",
-        invalidQuery,
       );
-      let body: unknown;
-      if (definition.body) {
-        // JSON has no `undefined`, so it can only mean the body did not parse.
-        const json: unknown = await request.json().catch(() => undefined);
-        if (json === undefined)
-          invalid.push({ field: "body", message: "Must be valid JSON" });
-        else body = await validate(definition.body, json, "body", invalid);
-      }
+      const body = await readBody(definition.body, request);
+      const invalid = [...params.invalid, ...body.invalid];
       if (invalid.length)
         throw new HttpError("VALIDATION_ERROR", "Request is invalid", [
           ...invalid,
-          ...invalidQuery,
+          ...query.invalid,
         ]);
-      if (invalidQuery.length)
-        throw new HttpError("INVALID_QUERY", "Query is invalid", invalidQuery);
+      if (query.invalid.length)
+        throw new HttpError("INVALID_QUERY", "Query is invalid", query.invalid);
 
       const data = await handler({
-        params,
-        query,
-        body,
+        params: params.value,
+        query: query.value,
+        body: body.value,
         requestId,
       } as Parameters<typeof handler>[0]);
       return success(data, requestId, status);
@@ -154,21 +140,38 @@ function queryOf(request: Request) {
   );
 }
 
+/** One part of a request after validation: its value, or else its wrong fields. */
+interface Validated {
+  value?: unknown;
+  invalid: ErrorDetail[];
+}
+
+async function readBody(
+  schema: StandardSchemaV1 | undefined,
+  request: Request,
+): Promise<Validated> {
+  if (!schema) return { invalid: [] };
+  // JSON has no `undefined`, so it can only mean the body did not parse.
+  const json: unknown = await request.json().catch(() => undefined);
+  if (json === undefined)
+    return { invalid: [{ field: "body", message: "Must be valid JSON" }] };
+  return validate(schema, json, "body");
+}
+
 async function validate(
   schema: StandardSchemaV1 | undefined,
   value: unknown,
   source: string,
-  details: ErrorDetail[],
-): Promise<unknown> {
-  if (!schema) return undefined;
+): Promise<Validated> {
+  if (!schema) return { invalid: [] };
   const result = await schema["~standard"].validate(value);
-  if (!result.issues) return result.value;
-  details.push(
-    ...result.issues.map((issue) => ({
+  if (!result.issues) return { value: result.value, invalid: [] };
+  return {
+    invalid: result.issues.map((issue) => ({
       field: fieldOf(issue) || source,
       message: issue.message,
     })),
-  );
+  };
 }
 
 function fieldOf({ path = [] }: Issue): string {
