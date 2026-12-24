@@ -4,7 +4,7 @@ export class EmptyNameError extends Error {
   }
 }
 
-export function createGreeting(name: string): string {
+export function addGreeting(name: string): string {
   const trimmed = name.trim();
   if (!trimmed) throw new EmptyNameError();
   return `Hello, ${trimmed}!`;

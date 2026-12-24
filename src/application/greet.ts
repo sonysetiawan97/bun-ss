@@ -1,9 +1,9 @@
-import { createGreeting } from "../domain/greeting";
+import { addGreeting } from "../domain/greeting";
 
 export interface GreetingResult {
   message: string;
 }
 
 export function greet(name: string): GreetingResult {
-  return { message: createGreeting(name) };
+  return { message: addGreeting(name) };
 }
