@@ -66,6 +66,10 @@ function operationOf(route: Route): Operation {
 
   const params = objectOf(route.params);
   const query = objectOf(route.query);
+  if (route.query && !query.properties)
+    throw new Error(
+      `${route.method} ${route.path}: query schema has no top-level properties`,
+    );
   const parameters: Operation["parameters"] = [
     ...[...route.path.matchAll(/:(\w+)/g)].map(([, name]) => ({
       name: name!,

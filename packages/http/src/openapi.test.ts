@@ -167,3 +167,23 @@ test("rejects a validator that cannot export JSON Schema", () => {
     "GET /bare: bare cannot export JSON Schema",
   );
 });
+
+test.each([
+  [
+    "a union",
+    z.union([z.object({ a: z.string() }), z.object({ b: z.string() })]),
+  ],
+  ["a record", z.record(z.string(), z.string())],
+])("rejects a query schema that is %s", (_, query) => {
+  const broken = route({
+    method: "GET",
+    path: "/search",
+    access: "public",
+    query,
+    response,
+    handler,
+  });
+  expect(() => toOpenApi([broken], info)).toThrow(
+    "GET /search: query schema has no top-level properties",
+  );
+});
