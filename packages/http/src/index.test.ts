@@ -85,9 +85,13 @@ test("a valid request reaches the handler as typed data", async () => {
   });
 });
 
-test("routes sharing a path answer by method, and a null result stays in data", async () => {
+test("routes sharing a path answer by method", async () => {
   const res = await call(`/items/${id}`);
   expect(res.status).toBe(200);
+});
+
+test("a null result stays in data", async () => {
+  const res = await call(`/items/${id}`);
   expect(await res.json()).toEqual({ data: null, meta });
 });
 
