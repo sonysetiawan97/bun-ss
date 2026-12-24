@@ -1,4 +1,4 @@
-const statusByCode = {
+export const statusByCode = {
   VALIDATION_ERROR: 400,
   INVALID_QUERY: 400,
   UNAUTHENTICATED: 401,

@@ -8,7 +8,18 @@ export interface StandardSchemaV1<Input = unknown, Output = Input> {
     ) => Result<Output> | Promise<Result<Output>>;
     readonly types?:
       { readonly input: Input; readonly output: Output } | undefined;
+    // Standard JSON Schema, which only the contract generator needs.
+    readonly jsonSchema?: JsonSchemaConverter | undefined;
   };
+}
+
+export type JsonSchema = Record<string, unknown>;
+
+export interface JsonSchemaConverter {
+  readonly input: (options: { readonly target: "draft-2020-12" }) => JsonSchema;
+  readonly output: (options: {
+    readonly target: "draft-2020-12";
+  }) => JsonSchema;
 }
 
 export type Result<Output> =

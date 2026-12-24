@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "start": "bun run --cwd apps/api start",
+    "openapi": "bun run --cwd apps/api openapi",
     "test": "bun test",
     "typecheck": "bun check"
   },

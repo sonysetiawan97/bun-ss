@@ -3,6 +3,7 @@ import {
   HttpError,
   requestIdOf,
   success,
+  type ErrorCode,
   type ErrorDetail,
 } from "./response.ts";
 import type {
@@ -34,6 +35,8 @@ export interface RouteDefinition<
   body?: Body;
   response: Data;
   status?: 200 | 201;
+  /** Errors the handler throws. Those of validation, access and crashes are implied. */
+  errors?: ErrorCode[];
   handler: (input: {
     params: Input<Params>;
     query: Input<Query>;
@@ -51,6 +54,7 @@ export interface Route {
   body?: StandardSchemaV1;
   response: StandardSchemaV1;
   status: 200 | 201;
+  errors?: ErrorCode[];
   handle: (
     request: Request,
     params?: Record<string, string>,

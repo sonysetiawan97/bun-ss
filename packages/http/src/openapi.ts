@@ -1,0 +1,160 @@
+import { statusByCode, type ErrorCode } from "./response.ts";
+import type { Route } from "./route.ts";
+import type { JsonSchema, StandardSchemaV1 } from "./standard-schema.ts";
+
+export interface Content {
+  "application/json": { schema: JsonSchema };
+}
+
+export interface Operation {
+  security: Record<string, string[]>[];
+  parameters: {
+    name: string;
+    in: "path" | "query";
+    required: boolean;
+    schema: JsonSchema;
+  }[];
+  requestBody?: { required: true; content: Content };
+  responses: Record<string, { description: string; content: Content }>;
+}
+
+export interface OpenApiDocument {
+  openapi: "3.1.0";
+  info: { title: string; version: string };
+  paths: Record<string, Record<string, Operation>>;
+  components: { securitySchemes: Record<string, JsonSchema> };
+}
+
+/** Builds the API Contract from the same definitions that validate requests. */
+export function toOpenApi(
+  routes: Route[],
+  info: OpenApiDocument["info"],
+): OpenApiDocument {
+  const paths: OpenApiDocument["paths"] = {};
+  for (const route of routes) {
+    const path = route.path.replace(/:(\w+)/g, "{$1}");
+    (paths[path] ??= {})[route.method.toLowerCase()] = operationOf(route);
+  }
+  return {
+    openapi: "3.1.0",
+    info,
+    paths,
+    components: {
+      securitySchemes: {
+        bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
+      },
+    },
+  };
+}
+
+function operationOf(route: Route): Operation {
+  const schemaOf = (schema: StandardSchemaV1, side: "input" | "output") => {
+    const { jsonSchema, vendor } = schema["~standard"];
+    if (!jsonSchema)
+      throw new Error(
+        `${route.method} ${route.path}: ${vendor} cannot export JSON Schema`,
+      );
+    // shortcut: a `$ref` into `$defs` would not resolve from inside the document; move `$defs` to `components` when a schema is recursive or named.
+    const { $schema, ...rest } = jsonSchema[side]({ target: "draft-2020-12" });
+    return rest;
+  };
+  const objectOf = (schema?: StandardSchemaV1) =>
+    (schema ? schemaOf(schema, "input") : {}) as {
+      properties?: Record<string, JsonSchema>;
+      required?: string[];
+    };
+
+  const params = objectOf(route.params);
+  const query = objectOf(route.query);
+  const parameters: Operation["parameters"] = [
+    ...[...route.path.matchAll(/:(\w+)/g)].map(([, name]) => ({
+      name: name!,
+      in: "path" as const,
+      required: true,
+      schema: params.properties?.[name!] ?? { type: "string" },
+    })),
+    ...Object.entries(query.properties ?? {}).map(([name, schema]) => ({
+      name,
+      in: "query" as const,
+      required: query.required?.includes(name) ?? false,
+      schema,
+    })),
+  ];
+
+  const responses: Operation["responses"] = {
+    [route.status]: responseOf("Success", {
+      data: schemaOf(route.response, "output"),
+    }),
+  };
+  const codesByStatus: Record<number, ErrorCode[]> = {};
+  for (const code of errorsOf(route))
+    (codesByStatus[statusByCode[code]] ??= []).push(code);
+  for (const [status, codes] of Object.entries(codesByStatus))
+    responses[status] = responseOf(codes.join(" or "), {
+      error: objectSchema(
+        {
+          code: { type: "string", enum: codes },
+          message: { type: "string" },
+          details: {
+            type: "array",
+            items: objectSchema({
+              field: { type: "string" },
+              message: { type: "string" },
+            }),
+          },
+        },
+        ["code", "message"],
+      ),
+    });
+
+  return {
+    security:
+      route.access === "public"
+        ? []
+        : [
+            {
+              bearerAuth:
+                route.access === "authenticated" ? [] : [route.access],
+            },
+          ],
+    parameters,
+    requestBody: route.body && {
+      required: true,
+      content: {
+        "application/json": { schema: schemaOf(route.body, "input") },
+      },
+    },
+    responses,
+  };
+}
+
+function errorsOf({ access, params, query, body, errors = [] }: Route) {
+  const implied: (ErrorCode | false)[] = [
+    !!(params || body) && "VALIDATION_ERROR",
+    !!query && "INVALID_QUERY",
+    access !== "public" && "UNAUTHENTICATED",
+    access !== "public" && access !== "authenticated" && "FORBIDDEN",
+    "INTERNAL_ERROR",
+  ];
+  return new Set([...implied.filter((code) => code !== false), ...errors]);
+}
+
+function objectSchema(
+  properties: Record<string, JsonSchema>,
+  required = Object.keys(properties),
+): JsonSchema {
+  return { type: "object", properties, required };
+}
+
+function responseOf(
+  description: string,
+  body: Record<string, JsonSchema>,
+): Operation["responses"][string] {
+  const meta = objectSchema({ requestId: { type: "string" } });
+  return {
+    description,
+    content: {
+      "application/json": { schema: objectSchema({ ...body, meta }) },
+    },
+  };
+}
