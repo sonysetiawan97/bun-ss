@@ -18,21 +18,22 @@ test("GET /greetings returns the greeting", async () => {
   });
 });
 
-test.each(["/greetings", "/greetings?name=%20"])(
-  "GET %s rejects a missing or blank name",
-  async (path) => {
-    const res = await fetch(new URL(path, server.url));
-    expect(res.status).toBe(400);
-    expect(await checkContract(res, "GET", "/greetings")).toEqual({
-      error: {
-        code: "INVALID_QUERY",
-        message: "Query is invalid",
-        details: [{ field: "name", message: expect.any(String) }],
-      },
-      meta,
-    });
-  },
-);
+test.each([
+  ["/greetings", expect.any(String)],
+  ["/greetings?name=Ada&name=Bob", expect.any(String)],
+  ["/greetings?name=%20", "Name must not be empty"],
+])("GET %s rejects the name", async (path, message) => {
+  const res = await fetch(new URL(path, server.url));
+  expect(res.status).toBe(400);
+  expect(await checkContract(res, "GET", "/greetings")).toEqual({
+    error: {
+      code: "INVALID_QUERY",
+      message: "Query is invalid",
+      details: [{ field: "name", message }],
+    },
+    meta,
+  });
+});
 
 test("unknown path returns 404", async () => {
   const res = await fetch(new URL("/unknown", server.url));
