@@ -55,7 +55,10 @@ export function requestIdOf(request: Request): string {
 
 const unexpectedErrors = new WeakMap<Response, unknown>();
 
-/** What crashed a request, for the log. The response never holds it. */
+/**
+ * What crashed a request, for the log. The response never holds it.
+ * This Library prints nothing: a project without a logger must report the error itself.
+ */
 export function unexpectedErrorOf(response: Response): unknown {
   return unexpectedErrors.get(response);
 }

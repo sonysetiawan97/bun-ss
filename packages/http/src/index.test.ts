@@ -1,5 +1,12 @@
 import { afterAll, expect, spyOn, test } from "bun:test";
-import { HttpError, notFound, route, toRoutes, type ErrorCode } from "@ss/http";
+import {
+  HttpError,
+  notFound,
+  route,
+  toRoutes,
+  unexpectedErrorOf,
+  type ErrorCode,
+} from "@ss/http";
 import { z } from "zod";
 
 const response = z.object({ ok: z.boolean() });
@@ -12,6 +19,16 @@ const codes: ErrorCode[] = [
   "CONFLICT",
   "INTERNAL_ERROR",
 ];
+
+const crash = route({
+  method: "GET",
+  path: "/crash",
+  access: "authenticated",
+  response,
+  handler: () => {
+    throw new Error("secret detail");
+  },
+});
 
 const server = Bun.serve({
   port: 0,
@@ -53,15 +70,7 @@ const server = Bun.serve({
         throw new HttpError(params.code as ErrorCode, "Nope");
       },
     }),
-    route({
-      method: "GET",
-      path: "/crash",
-      access: "authenticated",
-      response,
-      handler: () => {
-        throw new Error("secret detail");
-      },
-    }),
+    crash,
   ]),
 });
 afterAll(() => server.stop(true));
@@ -166,7 +175,7 @@ test.each(
   expect(await res.json()).toEqual({ error: { code, message: "Nope" }, meta });
 });
 
-test("an unexpected error answers 500 without detail, and logs it", async () => {
+test("an unexpected error answers 500 without detail, and prints nothing", async () => {
   const log = spyOn(console, "error").mockImplementation(() => {});
   const res = await call("/crash", { headers: { "X-Request-Id": "abc" } });
   expect(res.status).toBe(500);
@@ -174,8 +183,13 @@ test("an unexpected error answers 500 without detail, and logs it", async () => 
     error: { code: "INTERNAL_ERROR", message: "Internal server error" },
     meta: { requestId: "abc" },
   });
-  expect(log).toHaveBeenCalledWith("abc", new Error("secret detail"));
+  expect(log).not.toHaveBeenCalled();
   log.mockRestore();
+});
+
+test("the application reads the error of an unexpected failure", async () => {
+  const res = await crash.handle(new Request(`${server.url}crash`));
+  expect(unexpectedErrorOf(res)).toEqual(new Error("secret detail"));
 });
 
 test("an unknown path or method answers 404 NOT_FOUND", async () => {

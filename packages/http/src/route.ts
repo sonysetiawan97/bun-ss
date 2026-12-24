@@ -105,7 +105,6 @@ export function route<
       return success(data, requestId, status);
     } catch (error) {
       if (error instanceof HttpError) return failure(error, requestId);
-      console.error(requestId, error);
       return internalError(error, requestId);
     }
   }

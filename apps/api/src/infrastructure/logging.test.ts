@@ -111,6 +111,7 @@ test("status 500 logs as error with its detail, without the body", async () => {
     { level: "error", status: 500, error: { message: "database is on fire" } },
   ]);
   expect(stdout.mock.calls[0]![0]).not.toContain("Secret");
+  expect(stderr).not.toHaveBeenCalled();
 });
 
 test.each(["cyclic", "bigint"])(
