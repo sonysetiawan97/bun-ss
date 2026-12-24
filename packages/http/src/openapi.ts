@@ -30,6 +30,8 @@ export interface OpenApiDocument {
   components: { securitySchemes: Record<string, JsonSchema> };
 }
 
+const pathParameter = /:(\w+)/g;
+
 /** Builds the API Contract from the same definitions that validate requests. */
 export function toOpenApi(
   routes: Route[],
@@ -37,7 +39,7 @@ export function toOpenApi(
 ): OpenApiDocument {
   const paths: OpenApiDocument["paths"] = {};
   for (const route of routes) {
-    const path = route.path.replace(/:(\w+)/g, "{$1}");
+    const path = route.path.replace(pathParameter, "{$1}");
     (paths[path] ??= {})[route.method.toLowerCase()] = operationOf(route);
   }
   return {
@@ -53,18 +55,42 @@ export function toOpenApi(
 }
 
 function operationOf(route: Route): Operation {
-  const schemaOf = (schema: StandardSchemaV1, side: "input" | "output") => {
-    const { jsonSchema, vendor } = schema["~standard"];
-    if (!jsonSchema)
-      throw new Error(
-        `${route.method} ${route.path}: ${vendor} cannot export JSON Schema`,
-      );
-    // shortcut: a `$ref` into `$defs` would not resolve from inside the document; move `$defs` to `components` when a schema is recursive or named.
-    const { $schema, ...rest } = jsonSchema[side]({ target: "draft-2020-12" });
-    return rest;
+  return {
+    security: securityOf(route.access),
+    parameters: parametersOf(route),
+    requestBody: route.body && {
+      required: true,
+      content: {
+        "application/json": { schema: schemaOf(route, route.body, "input") },
+      },
+    },
+    responses: responsesOf(route),
   };
+}
+
+function schemaOf(
+  route: Route,
+  schema: StandardSchemaV1,
+  side: "input" | "output",
+) {
+  const { jsonSchema, vendor } = schema["~standard"];
+  if (!jsonSchema)
+    throw new Error(
+      `${route.method} ${route.path}: ${vendor} cannot export JSON Schema`,
+    );
+  // shortcut: a `$ref` into `$defs` would not resolve from inside the document; move `$defs` to `components` when a schema is recursive or named.
+  const { $schema, ...rest } = jsonSchema[side]({ target: "draft-2020-12" });
+  return rest;
+}
+
+function securityOf(access: Route["access"]): Operation["security"] {
+  if (access === "public") return [];
+  return [{ bearerAuth: access === "authenticated" ? [] : [access] }];
+}
+
+function parametersOf(route: Route): Operation["parameters"] {
   const objectOf = (schema?: StandardSchemaV1) =>
-    (schema ? schemaOf(schema, "input") : {}) as {
+    (schema ? schemaOf(route, schema, "input") : {}) as {
       properties?: Record<string, JsonSchema>;
       required?: string[];
     };
@@ -75,8 +101,8 @@ function operationOf(route: Route): Operation {
     throw new Error(
       `${route.method} ${route.path}: query schema has no top-level properties`,
     );
-  const parameters: Operation["parameters"] = [
-    ...[...route.path.matchAll(/:(\w+)/g)].map(([, name]) => ({
+  return [
+    ...[...route.path.matchAll(pathParameter)].map(([, name]) => ({
       name: name!,
       in: "path" as const,
       required: true,
@@ -89,10 +115,12 @@ function operationOf(route: Route): Operation {
       schema,
     })),
   ];
+}
 
+function responsesOf(route: Route): Operation["responses"] {
   const responses: Operation["responses"] = {
     [route.status]: responseOf("Success", {
-      data: schemaOf(route.response, "output"),
+      data: schemaOf(route, route.response, "output"),
     }),
   };
   const codesByStatus: Record<number, ErrorCode[]> = {};
@@ -115,26 +143,7 @@ function operationOf(route: Route): Operation {
         ["code", "message"],
       ),
     });
-
-  return {
-    security:
-      route.access === "public"
-        ? []
-        : [
-            {
-              bearerAuth:
-                route.access === "authenticated" ? [] : [route.access],
-            },
-          ],
-    parameters,
-    requestBody: route.body && {
-      required: true,
-      content: {
-        "application/json": { schema: schemaOf(route.body, "input") },
-      },
-    },
-    responses,
-  };
+  return responses;
 }
 
 function errorsOf(route: Route) {
