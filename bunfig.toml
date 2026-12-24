@@ -1,5 +1,6 @@
 [test]
+preload = ["./test-setup.ts"]
 coverage = true
 coverageThreshold = { lines = 0.7, functions = 0.7 }
 # Only the Libraries have a coverage threshold.
-coveragePathIgnorePatterns = ["apps/**"]
+coveragePathIgnorePatterns = ["apps/**", "test-setup.ts"]
