@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "bun-test-001",
+      "name": "bun-ss",
       "devDependencies": {
         "@types/bun": "latest",
       },

@@ -1,6 +1,6 @@
-# bun-test-001
+# bun-ss
 
-Hello world dengan prinsip clean architecture, memakai [Bun](https://bun.com).
+Boilerplate [Bun](https://bun.com) dengan clean architecture, digunakan sebagai skeleton proyek baru.
 
 ## Menjalankan
 
