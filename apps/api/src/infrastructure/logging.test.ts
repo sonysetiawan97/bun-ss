@@ -129,6 +129,36 @@ test.each(["cyclic", "bigint"])(
   },
 );
 
+test.each([
+  [
+    "throws",
+    (error: Error) => {
+      throw error;
+    },
+  ],
+  ["rejects", (error: Error) => Promise.reject(error)],
+])("a handler that %s gives one error line", async (_, fail) => {
+  const error = new Error("handler is on fire");
+  const request = new Request("http://localhost/fire?token=Secretname", {
+    headers: { "X-Request-Id": "req-2" },
+  });
+  await expect(logged(() => fail(error))(request)).rejects.toBe(error);
+  expect(lines()).toEqual([
+    {
+      time: expect.any(String),
+      level: "error",
+      message: "request",
+      requestId: "req-2",
+      method: "GET",
+      path: "/fire",
+      status: 500,
+      durationMs: expect.any(Number),
+      actorId: null,
+      error: expect.objectContaining({ message: "handler is on fire" }),
+    },
+  ]);
+});
+
 test("LOG_DIR holds the same lines, by UTC date", async () => {
   setSystemTime(new Date("2027-03-04T00:00:01Z"));
   await fetch(new URL("/greetings?name=Ada", server.url));

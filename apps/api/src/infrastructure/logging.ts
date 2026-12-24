@@ -12,23 +12,34 @@ const log = createLogger((line) => {
 
 type Handler = (request: Request) => Response | Promise<Response>;
 
-/** Writes one line for each request the handler answers. */
+/** Writes one line for each request: answered by the handler, or failed. */
 export function logged(handler: Handler) {
   return async (request: Request) => {
     const start = performance.now();
     const requestId = requestIdOf(request);
-    const response = await handler(request);
-    const { status } = response;
-    log[status >= 500 ? "error" : status >= 400 ? "warn" : "info"]("request", {
-      requestId,
-      method: request.method,
-      // Never the query string: it may carry secrets.
-      path: new URL(request.url).pathname,
-      status,
-      durationMs: Math.round(performance.now() - start),
-      actorId: null,
-      error: unexpectedErrorOf(response),
-    });
+    const write = (status: number, error: unknown) =>
+      log[status >= 500 ? "error" : status >= 400 ? "warn" : "info"](
+        "request",
+        {
+          requestId,
+          method: request.method,
+          // Never the query string: it may carry secrets.
+          path: new URL(request.url).pathname,
+          status,
+          durationMs: Math.round(performance.now() - start),
+          actorId: null,
+          error,
+        },
+      );
+    let response: Response;
+    try {
+      response = await handler(request);
+    } catch (error) {
+      // 500 is what `Bun.serve` answers for a thrown error.
+      write(500, error);
+      throw error;
+    }
+    write(response.status, unexpectedErrorOf(response));
     return response;
   };
 }
