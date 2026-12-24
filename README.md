@@ -9,7 +9,7 @@ bun install
 bun run start
 ```
 
-The server listens on port 3000. Set `PORT` to change it.
+The server listens on port 3000. Set `PORT` to change it. A `.env` file for the server goes in `apps/api/`.
 
 ```bash
 curl "http://localhost:3000/greetings?name=World"
@@ -37,22 +37,28 @@ curl "http://localhost:3000/greetings?name=World"
 
 ## Structure
 
+A Bun workspaces monorepo. Run every command from the repository root.
+
 ```
-index.ts                  Composition root: wires all layers together
-src/
-  domain/                 Business rules, with no dependency on other layers
-    greeting.ts
-  application/            Use cases
-    greet.ts
-    greet.test.ts
-  infrastructure/         HTTP routes
-    routes.ts
-    routes.test.ts
+package.json              Workspaces and root commands
+tsconfig.json             Shared by every package
+apps/
+  api/                    The Boilerplate
+    index.ts              Composition root: wires all layers together
+    src/
+      domain/             Business rules, with no dependency on other layers
+        greeting.ts
+      application/        Use cases
+        greet.ts
+        greet.test.ts
+      infrastructure/     HTTP routes
+        routes.ts
+        routes.test.ts
 ```
 
 Dependencies only point inward: `infrastructure` → `application` → `domain`.
 
 ## Adding a route
 
-1. Add the business rule in `src/domain/` and its use case in `src/application/`.
-2. Add the path and method to `routes` in `src/infrastructure/routes.ts`.
+1. Add the business rule in `apps/api/src/domain/` and its use case in `apps/api/src/application/`.
+2. Add the path and method to `routes` in `apps/api/src/infrastructure/routes.ts`.
