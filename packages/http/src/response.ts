@@ -10,6 +10,17 @@ export const statusByCode = {
 
 export type ErrorCode = keyof typeof statusByCode;
 
+/** The error a wrong part of a request gives. When several are wrong, the first listed here decides. */
+export const codeByPart = {
+  params: "VALIDATION_ERROR",
+  body: "VALIDATION_ERROR",
+  query: "INVALID_QUERY",
+} as const satisfies Record<string, ErrorCode>;
+
+export type RequestPart = keyof typeof codeByPart;
+
+export const requestParts = Object.keys(codeByPart) as RequestPart[];
+
 export interface ErrorDetail {
   field: string;
   message: string;

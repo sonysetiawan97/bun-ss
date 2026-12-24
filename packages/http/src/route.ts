@@ -1,8 +1,10 @@
 import {
+  codeByPart,
   failure,
   HttpError,
   internalError,
   requestIdOf,
+  requestParts,
   success,
   type ErrorCode,
   type ErrorDetail,
@@ -85,14 +87,14 @@ export function route<
         "query",
       );
       const body = await readBody(definition.body, request);
-      const invalid = [...params.invalid, ...body.invalid];
-      if (invalid.length)
-        throw new HttpError("VALIDATION_ERROR", "Request is invalid", [
-          ...invalid,
-          ...query.invalid,
-        ]);
-      if (query.invalid.length)
-        throw new HttpError("INVALID_QUERY", "Query is invalid", query.invalid);
+      const parts = { params, query, body };
+      const wrong = requestParts.find((part) => parts[part].invalid.length);
+      if (wrong)
+        throw new HttpError(
+          codeByPart[wrong],
+          wrong === "query" ? "Query is invalid" : "Request is invalid",
+          requestParts.flatMap((part) => parts[part].invalid),
+        );
 
       const data = await handler({
         params: params.value,

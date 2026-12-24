@@ -1,4 +1,9 @@
-import { statusByCode, type ErrorCode } from "./response.ts";
+import {
+  codeByPart,
+  requestParts,
+  statusByCode,
+  type ErrorCode,
+} from "./response.ts";
 import type { Route } from "./route.ts";
 import type { JsonSchema, StandardSchemaV1 } from "./standard-schema.ts";
 
@@ -132,10 +137,10 @@ function operationOf(route: Route): Operation {
   };
 }
 
-function errorsOf({ access, params, query, body, errors = [] }: Route) {
+function errorsOf(route: Route) {
+  const { access, errors = [] } = route;
   const implied: (ErrorCode | false)[] = [
-    !!(params || body) && "VALIDATION_ERROR",
-    !!query && "INVALID_QUERY",
+    ...requestParts.map((part) => !!route[part] && codeByPart[part]),
     access !== "public" && "UNAUTHENTICATED",
     access !== "public" && access !== "authenticated" && "FORBIDDEN",
     "INTERNAL_ERROR",
