@@ -92,13 +92,15 @@ function parametersOf(route: Route): Operation["parameters"] {
   return [...pathParametersOf(route), ...queryParametersOf(route)];
 }
 
-function objectOf(
+function partSchemaOf(
   route: Route,
   part: "params" | "query",
 ): { properties?: Record<string, JsonSchema>; required?: string[] } {
   const schema = route[part];
   if (!schema) return {};
-  const object = schemaOf(route, schema, "input") as ReturnType<typeof objectOf>;
+  const object = schemaOf(route, schema, "input") as ReturnType<
+    typeof partSchemaOf
+  >;
   if (!object.properties)
     throw new Error(
       `${route.method} ${route.path}: ${part} schema has no top-level properties`,
@@ -107,7 +109,7 @@ function objectOf(
 }
 
 function pathParametersOf(route: Route): Operation["parameters"] {
-  const params = objectOf(route, "params");
+  const params = partSchemaOf(route, "params");
   const inPath = [...route.path.matchAll(pathParameter)].map(([, name]) => {
     const schema = params.properties
       ? params.properties[name!]
@@ -129,7 +131,7 @@ function pathParametersOf(route: Route): Operation["parameters"] {
 }
 
 function queryParametersOf(route: Route): Operation["parameters"] {
-  const query = objectOf(route, "query");
+  const query = partSchemaOf(route, "query");
   return Object.entries(query.properties ?? {}).map(([name, schema]) => ({
     name,
     in: "query" as const,
