@@ -1,5 +1,5 @@
 import {
-  codeByPart,
+  errorByPart,
   failure,
   HttpError,
   internalError,
@@ -89,12 +89,14 @@ export function route<
       const body = await readBody(definition.body, request);
       const parts = { params, query, body };
       const wrong = requestParts.find((part) => parts[part].invalid.length);
-      if (wrong)
+      if (wrong) {
+        const { code, message } = errorByPart[wrong];
         throw new HttpError(
-          codeByPart[wrong],
-          wrong === "query" ? "Query is invalid" : "Request is invalid",
+          code,
+          message,
           requestParts.flatMap((part) => parts[part].invalid),
         );
+      }
 
       const data = await handler({
         params: params.value,

@@ -1,5 +1,5 @@
 import {
-  codeByPart,
+  errorByPart,
   requestParts,
   statusByCode,
   type ErrorCode,
@@ -149,7 +149,7 @@ function responsesOf(route: Route): Operation["responses"] {
 function errorsOf(route: Route) {
   const { access, errors = [] } = route;
   const implied: (ErrorCode | false)[] = [
-    ...requestParts.map((part) => !!route[part] && codeByPart[part]),
+    ...requestParts.map((part) => !!route[part] && errorByPart[part].code),
     access !== "public" && "UNAUTHENTICATED",
     access !== "public" && access !== "authenticated" && "FORBIDDEN",
     "INTERNAL_ERROR",
