@@ -9,7 +9,10 @@ export function createLogger(write: Destination, context: Fields = {}) {
   const at = (level: Level) => (message: string, fields?: Fields) => {
     const own = { time: new Date().toISOString(), level, message };
     const line = [context, fields, own].flatMap(entries);
-    write(encode(Object.fromEntries(line)));
+    const merged: Fields = Object.fromEntries(line);
+    // `JSON.stringify` would call it on the line itself and replace every field.
+    if (typeof merged.toJSON === "function") delete merged.toJSON;
+    write(encode(merged));
   };
   return {
     debug: at("debug"),
@@ -34,8 +37,6 @@ function entries(source: Fields = {}): [string, unknown][] {
 
 // A field must never make the logger throw: the caller may already hold a finished response.
 function encode(line: Fields): string {
-  // `JSON.stringify` would call it on the line itself and replace every field.
-  if (typeof line.toJSON === "function") delete line.toJSON;
   try {
     return JSON.stringify(line, readable());
   } catch {
