@@ -187,3 +187,29 @@ test.each([
     "GET /search: query schema has no top-level properties",
   );
 });
+
+test.each([
+  [
+    "a union",
+    z.union([z.object({ id: z.string() }), z.object({ slug: z.string() })]),
+  ],
+  ["a record", z.record(z.string(), z.string())],
+])("rejects a params schema that is %s", (_, params) => {
+  const broken = route({
+    method: "GET",
+    path: "/search/:id",
+    access: "public",
+    params,
+    response,
+    handler,
+  });
+  expect(() => toOpenApi([broken], info)).toThrow(
+    "GET /search/:id: params schema has no top-level properties",
+  );
+});
+
+test("describes a path parameter as a string without a params schema", () => {
+  expect(get.parameters).toEqual([
+    { name: "id", in: "path", required: true, schema: { type: "string" } },
+  ]);
+});

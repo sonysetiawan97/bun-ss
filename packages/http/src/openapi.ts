@@ -89,18 +89,22 @@ function securityOf(access: Route["access"]): Operation["security"] {
 }
 
 function parametersOf(route: Route): Operation["parameters"] {
-  const objectOf = (schema?: StandardSchemaV1) =>
-    (schema ? schemaOf(route, schema, "input") : {}) as {
+  const objectOf = (part: "params" | "query") => {
+    const schema = route[part];
+    if (!schema) return {};
+    const object = schemaOf(route, schema, "input") as {
       properties?: Record<string, JsonSchema>;
       required?: string[];
     };
+    if (!object.properties)
+      throw new Error(
+        `${route.method} ${route.path}: ${part} schema has no top-level properties`,
+      );
+    return object;
+  };
 
-  const params = objectOf(route.params);
-  const query = objectOf(route.query);
-  if (route.query && !query.properties)
-    throw new Error(
-      `${route.method} ${route.path}: query schema has no top-level properties`,
-    );
+  const params = objectOf("params");
+  const query = objectOf("query");
   return [
     ...[...route.path.matchAll(pathParameter)].map(([, name]) => ({
       name: name!,
