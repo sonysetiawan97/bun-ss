@@ -2,6 +2,7 @@ import { afterAll, expect, spyOn, test } from "bun:test";
 import {
   HttpError,
   notFound,
+  requestError,
   route,
   toRoutes,
   unexpectedErrorOf,
@@ -164,6 +165,17 @@ test.each(["?dry=maybe", "?dry=true&dry=true"])(
     });
   },
 );
+
+test("an application builds the error of a wrong query from its fields", () => {
+  const details = [{ field: "name", message: "Nope" }];
+  const error = requestError("query", details);
+  expect(error).toBeInstanceOf(HttpError);
+  expect(error).toMatchObject({
+    code: "INVALID_QUERY",
+    message: "Query is invalid",
+    details,
+  });
+});
 
 test.each(
   codes.map(

@@ -1,4 +1,4 @@
-import { HttpError, notFound, route, toRoutes } from "@ss/http";
+import { notFound, requestError, route, toRoutes } from "@ss/http";
 import { toOpenApi } from "@ss/http/openapi";
 import { z } from "zod";
 import { version } from "../../package.json";
@@ -18,7 +18,7 @@ const greetings = route({
       return greet(query.name);
     } catch (error) {
       if (!(error instanceof EmptyNameError)) throw error;
-      throw new HttpError("INVALID_QUERY", "Query is invalid", [
+      throw requestError("query", [
         { field: "name", message: error.message },
       ]);
     }

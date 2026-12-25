@@ -43,6 +43,15 @@ export class HttpError extends Error {
   }
 }
 
+/** The error of a wrong request part, for a handler whose domain rule rejects a value. */
+export function requestError(
+  part: RequestPart,
+  details: ErrorDetail[],
+): HttpError {
+  const { code, message } = errorByPart[part];
+  return new HttpError(code, message, details);
+}
+
 const requestIds = new WeakMap<Request, string>();
 
 /** The same request always gets the same ID, so a log line can carry it. */

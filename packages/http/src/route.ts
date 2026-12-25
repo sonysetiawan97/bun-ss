@@ -1,8 +1,8 @@
 import {
-  errorByPart,
   failure,
   HttpError,
   internalError,
+  requestError,
   requestIdOf,
   requestParts,
   success,
@@ -90,10 +90,8 @@ export function route<
       const parts = { params, query, body };
       const wrong = requestParts.find((part) => parts[part].invalid.length);
       if (wrong) {
-        const { code, message } = errorByPart[wrong];
-        throw new HttpError(
-          code,
-          message,
+        throw requestError(
+          wrong,
           requestParts.flatMap((part) => parts[part].invalid),
         );
       }
