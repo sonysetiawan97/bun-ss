@@ -59,16 +59,20 @@ function member([key, value]: [string, unknown]): string {
 function readable() {
   // The objects being written, from the root down to the current one.
   const open: { source: object; written: unknown }[] = [];
+  // The sources of `open`, to find a cycle without a search through the stack.
+  const sources = new Set<object>();
   return function (this: unknown, _key: string, value: unknown) {
     if (typeof value === "bigint") return value.toString();
     if (typeof value !== "object" || value === null) return value;
-    while (open.length && open.at(-1)!.written !== this) open.pop();
-    if (open.some(({ source }) => source === value)) return "[Circular]";
+    while (open.length && open.at(-1)!.written !== this)
+      sources.delete(open.pop()!.source);
+    if (sources.has(value)) return "[Circular]";
     try {
       // `guarded` would copy its keys, and it has none.
       if (value instanceof BigInt) return value.toString();
       const written = guarded(plainError(value));
       open.push({ source: value, written });
+      sources.add(value);
       return written;
     } catch {
       return unencodable;

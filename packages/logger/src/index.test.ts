@@ -204,4 +204,4 @@ test("a field too deep to write is marked, the line keeps the rest", () => {
     deep: "[Unencodable]",
     'say "hi"': { id: 1 },
   });
-}, 60_000);
+}, 10_000);
