@@ -12,25 +12,27 @@ const log = createLogger((line) => {
 
 type Handler = (request: Request) => Response | Promise<Response>;
 
+function levelOf(status: number) {
+  if (status >= 500) return "error";
+  return status >= 400 ? "warn" : "info";
+}
+
 /** Writes one line for each request: answered by the handler, or failed. */
 export function logged(handler: Handler) {
   return async (request: Request) => {
     const start = performance.now();
     const requestId = requestIdOf(request);
     const write = (status: number, error: unknown) =>
-      log[status >= 500 ? "error" : status >= 400 ? "warn" : "info"](
-        "request",
-        {
-          requestId,
-          method: request.method,
-          // Never the query string: it may carry secrets.
-          path: new URL(request.url).pathname,
-          status,
-          durationMs: Math.round(performance.now() - start),
-          actorId: null,
-          error,
-        },
-      );
+      log[levelOf(status)]("request", {
+        requestId,
+        method: request.method,
+        // Never the query string: it may carry secrets.
+        path: new URL(request.url).pathname,
+        status,
+        durationMs: Math.round(performance.now() - start),
+        actorId: null,
+        error,
+      });
     let response: Response;
     try {
       response = await handler(request);
