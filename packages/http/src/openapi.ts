@@ -105,17 +105,25 @@ function parametersOf(route: Route): Operation["parameters"] {
 
   const params = objectOf("params");
   const query = objectOf("query");
+  const inPath = [...route.path.matchAll(pathParameter)].map(([, name]) => {
+    const schema = params.properties
+      ? params.properties[name!]
+      : { type: "string" };
+    if (!schema)
+      throw new Error(
+        `${route.method} ${route.path}: params schema does not declare the path parameter ${name}`,
+      );
+    return { name: name!, in: "path" as const, required: true, schema };
+  });
+  const extra = params.required?.find(
+    (key) => !inPath.some(({ name }) => name === key),
+  );
+  if (extra)
+    throw new Error(
+      `${route.method} ${route.path}: params schema requires ${extra}, which is not a path parameter`,
+    );
   return [
-    ...[...route.path.matchAll(pathParameter)].map(([, name]) => {
-      const schema = params.properties
-        ? params.properties[name!]
-        : { type: "string" };
-      if (!schema)
-        throw new Error(
-          `${route.method} ${route.path}: params schema does not declare the path parameter ${name}`,
-        );
-      return { name: name!, in: "path" as const, required: true, schema };
-    }),
+    ...inPath,
     ...Object.entries(query.properties ?? {}).map(([name, schema]) => ({
       name,
       in: "query" as const,

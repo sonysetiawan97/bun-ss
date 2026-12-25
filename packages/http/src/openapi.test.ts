@@ -227,3 +227,30 @@ test("rejects a params schema that lacks a path parameter", () => {
     "GET /a/:id/b/:itemId: params schema does not declare the path parameter itemId",
   );
 });
+
+test("rejects a params schema that requires a key the path does not have", () => {
+  const broken = route({
+    method: "GET",
+    path: "/a/:id",
+    access: "public",
+    params: z.object({ id: z.string(), slug: z.string() }),
+    response,
+    handler,
+  });
+  expect(() => toOpenApi([broken], info)).toThrow(
+    "GET /a/:id: params schema requires slug, which is not a path parameter",
+  );
+});
+
+test("accepts an optional params key the path does not have", () => {
+  const open = route({
+    method: "GET",
+    path: "/a/:id",
+    access: "public",
+    params: z.object({ id: z.string(), slug: z.string().optional() }),
+    response,
+    handler,
+  });
+  const operation = toOpenApi([open], info).paths["/a/{id}"]!.get!;
+  expect(operation.parameters.map(({ name }) => name)).toEqual(["id"]);
+});
