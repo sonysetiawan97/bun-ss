@@ -62,6 +62,8 @@ function readable() {
     while (open.length && open.at(-1)!.written !== this) open.pop();
     if (open.some(({ source }) => source === value)) return "[Circular]";
     try {
+      // `guarded` would copy its keys, and it has none.
+      if (value instanceof BigInt) return value.toString();
       const written = guarded(plainError(value));
       open.push({ source: value, written });
       return written;

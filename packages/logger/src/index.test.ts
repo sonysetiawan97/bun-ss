@@ -62,6 +62,12 @@ test("a BigInt is written as its digits", () => {
   });
 });
 
+test("a boxed BigInt is written as its digits", () => {
+  const value = { id: Object(5n), list: [Object(5n)] };
+  expect(logged(value).value).toEqual({ id: "5", list: ["5"] });
+  expect(logged(Object(5n)).value).toBe("5");
+});
+
 test("a cycle is marked, a value used twice is not", () => {
   const node: Record<string, unknown> = { name: "a" };
   node.self = node;
