@@ -41,15 +41,17 @@ function encode(line: Fields): string {
     return JSON.stringify(line, readable());
   } catch {
     // What the replacer cannot guard, such as a structure too deep to write.
-    const fields = Object.entries(line).map(([key, value]) => {
-      try {
-        JSON.stringify(value, readable());
-        return [key, value];
-      } catch {
-        return [key, unencodable];
-      }
-    });
-    return JSON.stringify(Object.fromEntries(fields), readable());
+    // shortcut: the joined line is unguarded, cap field sizes if a line can reach the string length limit.
+    return `{${Object.entries(line).map(member).filter(Boolean).join(",")}}`;
+  }
+}
+
+// One `"key":value` of a line, or an empty string for a value JSON leaves out.
+function member([key, value]: [string, unknown]): string {
+  try {
+    return JSON.stringify({ [key]: value }, readable()).slice(1, -1);
+  } catch {
+    return `${JSON.stringify(key)}:${JSON.stringify(unencodable)}`;
   }
 }
 

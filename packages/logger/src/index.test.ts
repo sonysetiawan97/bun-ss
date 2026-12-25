@@ -187,3 +187,21 @@ test("values that JSON already handles are written the same way", () => {
     gaps: [null, null],
   });
 });
+
+test("a field too deep to write is marked, the line keeps the rest", () => {
+  let deep: unknown = 1;
+  for (let depth = 0; depth < 100_000; depth++) deep = [deep];
+  const { lines, write } = collect();
+  createLogger(write).info("m", {
+    deep,
+    'say "hi"': { id: 1 },
+    skipped: undefined,
+  });
+  expect(JSON.parse(lines[0]!)).toEqual({
+    time: expect.any(String),
+    level: "info",
+    message: "m",
+    deep: "[Unencodable]",
+    'say "hi"': { id: 1 },
+  });
+}, 60_000);
