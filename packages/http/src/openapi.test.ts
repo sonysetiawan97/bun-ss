@@ -213,3 +213,17 @@ test("describes a path parameter as a string without a params schema", () => {
     { name: "id", in: "path", required: true, schema: { type: "string" } },
   ]);
 });
+
+test("rejects a params schema that lacks a path parameter", () => {
+  const broken = route({
+    method: "GET",
+    path: "/a/:id/b/:itemId",
+    access: "public",
+    params: z.object({ id: z.string() }),
+    response,
+    handler,
+  });
+  expect(() => toOpenApi([broken], info)).toThrow(
+    "GET /a/:id/b/:itemId: params schema does not declare the path parameter itemId",
+  );
+});

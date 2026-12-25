@@ -106,12 +106,16 @@ function parametersOf(route: Route): Operation["parameters"] {
   const params = objectOf("params");
   const query = objectOf("query");
   return [
-    ...[...route.path.matchAll(pathParameter)].map(([, name]) => ({
-      name: name!,
-      in: "path" as const,
-      required: true,
-      schema: params.properties?.[name!] ?? { type: "string" },
-    })),
+    ...[...route.path.matchAll(pathParameter)].map(([, name]) => {
+      const schema = params.properties
+        ? params.properties[name!]
+        : { type: "string" };
+      if (!schema)
+        throw new Error(
+          `${route.method} ${route.path}: params schema does not declare the path parameter ${name}`,
+        );
+      return { name: name!, in: "path" as const, required: true, schema };
+    }),
     ...Object.entries(query.properties ?? {}).map(([name, schema]) => ({
       name,
       in: "query" as const,
