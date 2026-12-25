@@ -89,22 +89,25 @@ function securityOf(access: Route["access"]): Operation["security"] {
 }
 
 function parametersOf(route: Route): Operation["parameters"] {
-  const objectOf = (part: "params" | "query") => {
-    const schema = route[part];
-    if (!schema) return {};
-    const object = schemaOf(route, schema, "input") as {
-      properties?: Record<string, JsonSchema>;
-      required?: string[];
-    };
-    if (!object.properties)
-      throw new Error(
-        `${route.method} ${route.path}: ${part} schema has no top-level properties`,
-      );
-    return object;
-  };
+  return [...pathParametersOf(route), ...queryParametersOf(route)];
+}
 
-  const params = objectOf("params");
-  const query = objectOf("query");
+function objectOf(
+  route: Route,
+  part: "params" | "query",
+): { properties?: Record<string, JsonSchema>; required?: string[] } {
+  const schema = route[part];
+  if (!schema) return {};
+  const object = schemaOf(route, schema, "input") as ReturnType<typeof objectOf>;
+  if (!object.properties)
+    throw new Error(
+      `${route.method} ${route.path}: ${part} schema has no top-level properties`,
+    );
+  return object;
+}
+
+function pathParametersOf(route: Route): Operation["parameters"] {
+  const params = objectOf(route, "params");
   const inPath = [...route.path.matchAll(pathParameter)].map(([, name]) => {
     const schema = params.properties
       ? params.properties[name!]
@@ -122,15 +125,17 @@ function parametersOf(route: Route): Operation["parameters"] {
     throw new Error(
       `${route.method} ${route.path}: params schema requires ${extra}, which is not a path parameter`,
     );
-  return [
-    ...inPath,
-    ...Object.entries(query.properties ?? {}).map(([name, schema]) => ({
-      name,
-      in: "query" as const,
-      required: query.required?.includes(name) ?? false,
-      schema,
-    })),
-  ];
+  return inPath;
+}
+
+function queryParametersOf(route: Route): Operation["parameters"] {
+  const query = objectOf(route, "query");
+  return Object.entries(query.properties ?? {}).map(([name, schema]) => ({
+    name,
+    in: "query" as const,
+    required: query.required?.includes(name) ?? false,
+    schema,
+  }));
 }
 
 function responsesOf(route: Route): Operation["responses"] {
