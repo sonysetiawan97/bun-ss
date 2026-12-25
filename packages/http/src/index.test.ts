@@ -187,16 +187,25 @@ test.each(
   expect(await res.json()).toEqual({ error: { code, message: "Nope" }, meta });
 });
 
-test("an unexpected error answers 500 without detail, and prints nothing", async () => {
-  const log = spyOn(console, "error").mockImplementation(() => {});
+test("an unexpected error answers 500 without detail", async () => {
   const res = await call("/crash", { headers: { "X-Request-Id": "abc" } });
   expect(res.status).toBe(500);
   expect(await res.json()).toEqual({
     error: { code: "INTERNAL_ERROR", message: "Internal server error" },
     meta: { requestId: "abc" },
   });
-  expect(log).not.toHaveBeenCalled();
-  log.mockRestore();
+});
+
+test("the Library prints nothing for an unexpected error", async () => {
+  const spies = (["log", "info", "warn", "error", "debug"] as const).map(
+    (method) => spyOn(console, method).mockImplementation(() => {}),
+  );
+  try {
+    await call("/crash");
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
 });
 
 test("the application reads the error of an unexpected failure", async () => {
