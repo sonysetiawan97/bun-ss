@@ -157,19 +157,28 @@ test("a throwing getter as a field or context field is marked", () => {
   });
 });
 
-test("a field named toJSON does not take over the line", () => {
+const logWithToJSON = () => {
   const { lines, write } = collect();
   const context = { toJSON: failing.toJSON, service: "api" };
   const fields = { toJSON: failing.toJSON, id: 1 };
   createLogger(write, context).info("m", fields);
   createLogger(write, context).info("m");
   createLogger(write).info("m", fields);
+  return { lines, context, fields };
+};
+
+test("a field named toJSON does not take over the line", () => {
+  const { lines } = logWithToJSON();
   const [both, onlyContext, onlyFields] = lines.map((line) => JSON.parse(line));
   expect(both).toMatchObject({ message: "m", service: "api", id: 1 });
   expect(onlyContext).toMatchObject({ message: "m", service: "api" });
   expect(onlyFields).toMatchObject({ message: "m", id: 1 });
   for (const line of [both, onlyContext, onlyFields])
     expect(line).not.toHaveProperty("toJSON");
+});
+
+test("logging leaves the context and fields unchanged", () => {
+  const { context, fields } = logWithToJSON();
   expect(context).toEqual({ toJSON: failing.toJSON, service: "api" });
   expect(fields).toEqual({ toJSON: failing.toJSON, id: 1 });
 });
