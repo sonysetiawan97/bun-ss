@@ -1,8 +1,25 @@
-import { expect, test } from "bun:test";
-import { checkPrivilege, ForbiddenError, tokenVerifier } from "@ss/auth";
-import { exportSPKI, generateKeyPair, SignJWT, type JWTPayload } from "jose";
+import { expect, setSystemTime, test } from "bun:test";
+import {
+  checkPrivilege,
+  ForbiddenError,
+  startSession,
+  tokenIssuer,
+  tokenVerifier,
+  type Session,
+} from "@ss/auth";
+import {
+  decodeJwt,
+  decodeProtectedHeader,
+  exportPKCS8,
+  exportSPKI,
+  generateKeyPair,
+  SignJWT,
+  type JWTPayload,
+} from "jose";
 
-const { publicKey, privateKey } = await generateKeyPair("ES256");
+const { publicKey, privateKey } = await generateKeyPair("ES256", {
+  extractable: true,
+});
 const publicPem = await exportSPKI(publicKey);
 const verify = await tokenVerifier(publicPem);
 
@@ -84,3 +101,56 @@ test.each(["user", "unknown", "constructor"])(
     ).toThrow(ForbiddenError);
   },
 );
+
+const privatePem = await exportPKCS8(privateKey);
+const actor = { id: "user-1", role: "user", sessionId: "session-1" };
+
+test.each([
+  [undefined, 900],
+  [60, 60],
+])(
+  "an issued access token with duration %p passes verification for %p seconds",
+  async (ttl, seconds) => {
+    const issue = await tokenIssuer(privatePem, ttl);
+    const token = await issue(actor);
+    expect(await verify(token)).toEqual(actor);
+    expect(decodeProtectedHeader(token).alg).toBe("ES256");
+    const { exp, iat } = decodeJwt(token);
+    expect(exp! - iat!).toBe(seconds);
+  },
+);
+
+test.each(["", "not a key", publicPem])(
+  "the private key %p is refused",
+  async (key) => {
+    await expect(tokenIssuer(key)).rejects.toThrow();
+  },
+);
+
+test("a new Session stores only the hash of its refresh token, for 30 days", async () => {
+  const added: Session[] = [];
+  const cleared: [string, Date][] = [];
+  const store = {
+    add: async (session: Session) => void added.push(session),
+    removeExpired: async (userId: string, now: Date) =>
+      void cleared.push([userId, now]),
+  };
+  setSystemTime(new Date("2027-01-01T00:00:00Z"));
+  const first = await startSession(store, { id: "s1", userId: "user-1" });
+  const second = await startSession(store, { id: "s2", userId: "user-1" });
+  setSystemTime();
+
+  expect(first).toMatch(/^[\w-]{43}$/);
+  expect(second).not.toBe(first);
+  expect(added[0]).toEqual({
+    id: "s1",
+    userId: "user-1",
+    refreshTokenHash: new Bun.CryptoHasher("sha256")
+      .update(first)
+      .digest("hex"),
+    previousTokenHash: null,
+    refreshedAt: null,
+    expiresAt: new Date("2027-01-31T00:00:00Z"),
+  });
+  expect(cleared[0]).toEqual(["user-1", new Date("2027-01-01T00:00:00Z")]);
+});
