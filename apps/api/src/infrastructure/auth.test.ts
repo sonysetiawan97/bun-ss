@@ -6,9 +6,9 @@ import { z } from "zod";
 import { getActor } from "./auth";
 import { checkContract } from "./contract-check";
 import { createApi } from "./routes";
-import { signToken, verify } from "./test-token";
+import { signToken, userId, verify } from "./test-token";
 
-// A use case made for these tests, until `products` exists.
+// A use case made for these tests.
 function removeThing(actor: Actor) {
   checkPrivilege({ admin: ["things:remove"] }, actor.role, "things:remove");
   return actor;
@@ -76,9 +76,9 @@ test("the use case receives the Actor, and the log line holds its ID", async () 
   const res = await call("GET", "/me", `Bearer ${await signToken()}`);
   expect(res.status).toBe(200);
   expect(await res.json()).toMatchObject({
-    data: { id: "user-1", role: "user" },
+    data: { id: userId, role: "user" },
   });
-  expect(lines()).toMatchObject([{ actorId: "user-1" }]);
+  expect(lines()).toMatchObject([{ actorId: userId }]);
 });
 
 test("a use case called without the Privilege answers 403", async () => {
@@ -89,7 +89,7 @@ test("a use case called without the Privilege answers 403", async () => {
     meta: { requestId: expect.any(String) },
   });
   expect(lines()).toMatchObject([
-    { level: "warn", status: 403, actorId: "user-1" },
+    { level: "warn", status: 403, actorId: userId },
   ]);
   expect(lines()[0]).not.toHaveProperty("error");
 });

@@ -11,7 +11,11 @@
   "scripts": {
     "start": "bun run --cwd apps/api start",
     "openapi": "bun run --cwd apps/api openapi",
-    "test": "bun test",
+    "db:migrate": "bun run --cwd apps/api db:migrate",
+    "db:rollback": "bun run --cwd apps/api db:rollback",
+    "db:status": "bun run --cwd apps/api db:status",
+    "test": "bun test --coverage --path-ignore-patterns='**/*.integration.test.ts'",
+    "test:integration": "export DATABASE_URL='postgres://postgres:postgres@localhost:54329/api_test?sslmode=disable'; docker compose up -d --wait && bun run --cwd apps/api dbmate --no-dump-schema drop && bun run db:migrate && bun test .integration.test",
     "typecheck": "bun check"
   },
   "devDependencies": {

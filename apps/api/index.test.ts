@@ -4,10 +4,18 @@ import { resolve } from "node:path";
 import { publicPem } from "./src/infrastructure/test-token";
 
 // `cwd` outside the application, so that no `.env` file supplies a key.
-const start = (key: string) =>
+// Never connected to: starting the server opens no connection.
+const databaseUrl = "postgres://localhost:1/none";
+
+const start = (key: string, url = databaseUrl) =>
   Bun.spawn([process.execPath, resolve(import.meta.dir, "index.ts")], {
     cwd: tmpdir(),
-    env: { ...process.env, JWT_PUBLIC_KEY: key, PORT: "0" },
+    env: {
+      ...process.env,
+      JWT_PUBLIC_KEY: key,
+      DATABASE_URL: url,
+      PORT: "0",
+    },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -20,6 +28,12 @@ test.each(["", "not a key"])(
     expect(await server.stderr.text()).toContain("JWT_PUBLIC_KEY");
   },
 );
+
+test("the server does not start without DATABASE_URL", async () => {
+  const server = start(publicPem, "");
+  expect(await server.exited).not.toBe(0);
+  expect(await server.stderr.text()).toContain("DATABASE_URL");
+});
 
 test("the server starts with a valid JWT_PUBLIC_KEY", async () => {
   const server = start(publicPem);

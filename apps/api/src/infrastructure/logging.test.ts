@@ -40,7 +40,15 @@ const caused = Object.entries(causes).map(([name, cause]) =>
     },
   }),
 );
-const server = Bun.serve({ port: 0, ...createApi(verify) });
+const hello = route({
+  method: "GET",
+  path: "/hello",
+  access: "public",
+  query: z.object({ name: z.string() }),
+  response: z.null(),
+  handler: () => null,
+});
+const server = Bun.serve({ port: 0, ...createApi(verify, [hello]) });
 const broken = Bun.serve({
   port: 0,
   routes: loggedRoutes(toRoutes([boom, ...caused])),
@@ -68,8 +76,8 @@ afterAll(() => {
 const lines = () => stdout.mock.calls.map(([line]) => JSON.parse(line));
 
 test.each([
-  ["/greetings?name=Secretname", 200, "info"],
-  ["/greetings", 400, "warn"],
+  ["/hello?name=Secretname", 200, "info"],
+  ["/hello", 400, "warn"],
   ["/unknown?token=Secretname", 404, "warn"],
   ["/openapi.json", 200, "info"],
   ["/docs", 200, "info"],
@@ -96,7 +104,7 @@ test.each([
 });
 
 test("a new request ID is the same in the response and in the line", async () => {
-  const res = await fetch(new URL("/greetings?name=Ada", server.url));
+  const res = await fetch(new URL("/hello?name=Ada", server.url));
   const { meta } = (await res.json()) as { meta: { requestId: string } };
   expect(lines()[0].requestId).toBe(meta.requestId);
 });
@@ -176,7 +184,7 @@ test.each(failures)(
 
 test("LOG_DIR holds the same lines, by UTC date", async () => {
   setSystemTime(new Date("2027-03-04T00:00:01Z"));
-  await fetch(new URL("/greetings?name=Ada", server.url));
+  await fetch(new URL("/hello?name=Ada", server.url));
   setSystemTime();
   expect(await Bun.file(`${dir}/27/03/04/log`).text()).toBe(
     `${stdout.mock.calls[0]![0]}\n`,
@@ -186,7 +194,7 @@ test("LOG_DIR holds the same lines, by UTC date", async () => {
 test("an unwritable LOG_DIR does not fail requests", async () => {
   await Bun.write(`${dir}/taken`, "");
   process.env.LOG_DIR = `${dir}/taken`;
-  const res = await fetch(new URL("/greetings?name=Ada", server.url));
+  const res = await fetch(new URL("/hello?name=Ada", server.url));
   expect(res.status).toBe(200);
   expect(lines()).toHaveLength(1);
   expect(stderr).toHaveBeenCalledWith(

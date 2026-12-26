@@ -5,7 +5,7 @@ import { docsRoutes } from "./docs";
 import { contract, createApi } from "./routes";
 import { verify } from "./test-token";
 
-const server = Bun.serve({ port: 0, ...createApi(verify) });
+const server = Bun.serve({ port: 0, ...createApi(verify, []) });
 afterAll(() => server.stop(true));
 
 const get = (path: string) => fetch(new URL(path, server.url));
@@ -60,14 +60,31 @@ test.each(["/openapi.json", "/docs"])(
 );
 
 test("the contract check fails on a body that differs from its schema", async () => {
-  for (const data of [{ message: 1 }, { message: "Hi", extra: true }, {}]) {
-    const res = Response.json({ data, meta: { requestId: "a" } });
-    await expect(checkContract(res, "GET", "/greetings")).rejects.toThrow();
+  const now = new Date().toISOString();
+  const id = crypto.randomUUID();
+  const product = {
+    ...{ id, sku: "abc", name: "Kopi", price: 1, status: "draft" },
+    ...{ createdAt: now, createdBy: id, updatedAt: now, updatedBy: id },
+    ...{ deletedAt: null, deletedBy: null },
+  };
+  const check = (data: object) =>
+    checkContract(
+      Response.json({ data, meta: { requestId: "a" } }),
+      "GET",
+      "/products/{id}",
+    );
+  await check(product);
+  for (const data of [
+    { ...product, price: "1" },
+    { ...product, extra: true },
+    {},
+  ]) {
+    await expect(check(data)).rejects.toThrow();
   }
 });
 
 test("the contract check fails on a status that is not declared", async () => {
   await expect(
-    checkContract(new Response("{}", { status: 418 }), "GET", "/greetings"),
+    checkContract(new Response("{}", { status: 418 }), "GET", "/products/{id}"),
   ).rejects.toThrow("does not declare 418");
 });

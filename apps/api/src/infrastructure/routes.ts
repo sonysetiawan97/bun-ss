@@ -1,35 +1,25 @@
-import { notFound, requestError, route, toRoutes, type Route } from "@ss/http";
+import { notFound, toRoutes, type Route } from "@ss/http";
 import { toOpenApi } from "@ss/http/openapi";
-import { z } from "zod";
 import { version } from "../../package.json";
-import { greet } from "../application/greet";
-import { EmptyNameError } from "../domain/greeting";
+import type { ProductRepository } from "../application/products/product-repository";
 import { secured, type Verify } from "./auth";
 import { docsRoutes } from "./docs";
+import { productRoutes } from "./http/products";
 import { logged, loggedRoutes } from "./logging";
 
-const greetings = route({
-  method: "GET",
-  path: "/greetings",
-  access: "public",
-  query: z.object({ name: z.string() }),
-  response: z.object({ message: z.string() }),
-  handler: ({ query }) => {
-    try {
-      return greet(query.name);
-    } catch (error) {
-      if (!(error instanceof EmptyNameError)) throw error;
-      throw requestError("query", [{ field: "name", message: error.message }]);
-    }
-  },
-});
+/** Every route of this application. */
+export function appRoutes(products: ProductRepository): Route[] {
+  return productRoutes(products);
+}
 
-const routes = [greetings];
-
-export const contract = toOpenApi(routes, { title: "bun-ss API", version });
+export const contract = toOpenApi(
+  // The contract reads the definitions only, so no handler reaches the repository.
+  appRoutes({} as ProductRepository),
+  { title: "bun-ss API", version },
+);
 
 /** Options for `Bun.serve`. Every route in `served` gets its access enforced. */
-export function createApi(verify: Verify, served: Route[] = routes) {
+export function createApi(verify: Verify, served: Route[]) {
   return {
     routes: loggedRoutes({
       ...toRoutes(served.map(secured(verify))),

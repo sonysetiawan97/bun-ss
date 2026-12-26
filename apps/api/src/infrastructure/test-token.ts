@@ -8,9 +8,12 @@ export const publicPem = await exportSPKI(publicKey);
 
 export const verify = await tokenVerifier(publicPem);
 
-/** An access token of the user `user-1`, signed with the test key. */
+/** The `id` of the user every test token belongs to. */
+export const userId = "01a2b17c-12a8-7486-89e8-abe6bc9b60b8";
+
+/** An access token of the test user, signed with the test key. */
 export function signToken(role = "user", expiresIn = "1m") {
-  return new SignJWT({ sub: "user-1", role, sid: "session-1" })
+  return new SignJWT({ sub: userId, role, sid: "session-1" })
     .setProtectedHeader({ alg: "ES256" })
     .setExpirationTime(expiresIn)
     .sign(privateKey);
