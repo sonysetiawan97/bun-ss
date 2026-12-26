@@ -46,8 +46,9 @@ function listQuery(fields: Fields) {
   const parameters = Object.entries(queryParameters(fields)).map(
     ([name, schema]) => [name, z.unknown().optional().meta(schema)],
   );
+  // Loose, so that a parameter that is not described reaches `parseQuery`, which rejects it.
   return z
-    .object(Object.fromEntries(parameters))
+    .looseObject(Object.fromEntries(parameters))
     .transform((params, context) => {
       const parsed = parseQuery(fields, params);
       if ("data" in parsed) return parsed.data;

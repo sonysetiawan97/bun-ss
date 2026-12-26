@@ -6,6 +6,9 @@ export interface Field {
   /** The database column, which the request never names. */
   column: string;
   sort?: boolean;
+  filter?: boolean;
+  /** What an `enum` field allows. Without it, any text is taken. */
+  values?: readonly string[];
 }
 
 /** The fields an endpoint declares, by their name in the query string. */
@@ -16,7 +19,29 @@ export interface SortField {
   direction: "asc" | "desc";
 }
 
+const comparisons = ["eq", "neq", "in", "nin", "isNull"] as const;
+const ordering = [...comparisons, "gt", "gte", "lt", "lte"] as const;
+
+const operatorsByType = {
+  string: [...comparisons, "contains", "startsWith", "endsWith"],
+  number: ordering,
+  date: ordering,
+  enum: comparisons,
+  id: comparisons,
+  boolean: ["eq", "neq", "isNull"],
+} as const satisfies Record<FieldType, readonly string[]>;
+
+export type Operator = (typeof operatorsByType)[FieldType][number];
+
+export interface Filter {
+  field: string;
+  operator: Operator;
+  /** One value, except for `in` and `nin`. A boolean is `true` or `false`; a date alone is its midnight in UTC. */
+  values: string[];
+}
+
 export interface ListQuery {
+  filters: Filter[];
   sort: SortField[];
   page: number;
   limit: number;
@@ -30,6 +55,85 @@ export interface QueryError {
 const defaultLimit = 20;
 const maxLimit = 100;
 
+const booleans: Record<string, string> = {
+  true: "true",
+  1: "true",
+  false: "false",
+  0: "false",
+};
+
+// ISO 8601: a date, or a date and time with its zone.
+const isoDate =
+  /^(\d{4}-\d\d-\d\d)(T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-](0\d|1[0-4]):[0-5]\d))?$/;
+
+function dateOf(value: string) {
+  const [, day, time] = isoDate.exec(value) ?? [];
+  if (!day || day.startsWith("0000")) return;
+  // `Date` moves a day that does not exist, such as 30 February, into the next month.
+  const real = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(real.getTime()) || !real.toISOString().startsWith(day))
+    return;
+  return time ? value : `${day}T00:00:00Z`;
+}
+
+const uuid = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
+/** For each type: the value in the form a `Filter` holds, or nothing when it is of another type. */
+const valueOf: Record<
+  FieldType,
+  (value: string, field: Field) => string | undefined
+> = {
+  // PostgreSQL cannot store a NUL character in text.
+  string: (value) => (value.includes("\0") ? undefined : value),
+  number: (value) => (/^-?\d+(\.\d+)?$/.test(value) ? value : undefined),
+  date: dateOf,
+  enum: (value, { values }) =>
+    !value.includes("\0") && (values?.includes(value) ?? true)
+      ? value
+      : undefined,
+  id: (value) => (uuid.test(value) ? value : undefined),
+  boolean: (value) =>
+    Object.hasOwn(booleans, value) ? booleans[value] : undefined,
+};
+
+const wrongValue: Record<FieldType, string> = {
+  string: "Must be text",
+  number: "Must be a number",
+  date: "Must be an ISO 8601 date, or date and time with a time zone",
+  enum: "Is not one of the allowed values",
+  id: "Must be a UUID",
+  boolean: "Must be true, 1, false or 0",
+};
+
+/** One `filter[<field>][<operator>]` parameter as a `Filter`, or what is wrong with it. */
+function parseFilter(
+  fields: Fields,
+  key: string,
+  value: unknown,
+): Filter | string {
+  const [, name, operator] =
+    /^filter\[([^[\]]*)\]\[([^[\]]*)\]$/.exec(key) ?? [];
+  if (name === undefined || operator === undefined)
+    return "Must be written filter[<field>][<operator>]";
+  const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
+  if (!field?.filter) return `Cannot filter by "${name}"`;
+  const allowed: readonly string[] = operatorsByType[field.type];
+  if (!allowed.includes(operator))
+    return `Allowed operators: ${allowed.join(", ")}`;
+  if (typeof value !== "string") return "Must be given once";
+
+  const type = operator === "isNull" ? "boolean" : field.type;
+  const parts =
+    operator === "in" || operator === "nin" ? value.split(",") : [value];
+  const values: string[] = [];
+  for (const part of parts) {
+    const parsed = valueOf[type](part, field);
+    if (parsed === undefined) return wrongValue[type];
+    values.push(parsed);
+  }
+  return { field: name, operator: operator as Operator, values };
+}
+
 /** Without `sort`, the order is `-createdAt` when that field is declared. */
 export function parseQuery(
   fields: Fields,
@@ -39,6 +143,14 @@ export function parseQuery(
   const fail = (field: string, message: string) => {
     errors.push({ field, message });
   };
+
+  const filters: Filter[] = [];
+  for (const [key, value] of Object.entries(params)) {
+    if (key !== "filter" && !key.startsWith("filter[")) continue;
+    const filter = parseFilter(fields, key, value);
+    if (typeof filter === "string") fail(key, filter);
+    else filters.push(filter);
+  }
 
   let sort: SortField[] = Object.hasOwn(fields, "createdAt")
     ? [{ field: "createdAt", direction: "desc" }]
@@ -77,15 +189,48 @@ export function parseQuery(
   );
   const limit = wholeNumber("limit", defaultLimit, maxLimit);
 
-  return errors.length ? { errors } : { data: { sort, page, limit } };
+  return errors.length ? { errors } : { data: { filters, sort, page, limit } };
+}
+
+const schemaByType: Record<FieldType, Record<string, unknown>> = {
+  string: { type: "string" },
+  number: { type: "number" },
+  date: { type: "string", format: "date-time" },
+  enum: { type: "string" },
+  id: { type: "string", format: "uuid" },
+  boolean: { type: "boolean" },
+};
+
+function filterSchema(
+  { type, values }: Field,
+  operator: Operator,
+): Record<string, unknown> {
+  if (operator === "isNull") return schemaByType.boolean;
+  if (operator === "in" || operator === "nin") {
+    const allowed = values ? ` Allowed: ${values.join(", ")}.` : "";
+    return {
+      type: "string",
+      description: `Values separated by commas.${allowed}`,
+    };
+  }
+  return { ...schemaByType[type], ...(values && { enum: [...values] }) };
 }
 
 /** The query parameters as JSON Schema, for the application to put in its API Contract. */
 export function queryParameters(
   fields: Fields,
-): Record<"sort" | "page" | "limit", Record<string, unknown>> {
+): Record<string, Record<string, unknown>> {
+  const filters = Object.entries(fields)
+    .filter(([, field]) => field.filter)
+    .flatMap(([name, field]) =>
+      operatorsByType[field.type].map((operator) => [
+        `filter[${name}][${operator}]`,
+        filterSchema(field, operator),
+      ]),
+    );
   const sortable = Object.keys(fields).filter((name) => fields[name]!.sort);
   return {
+    ...Object.fromEntries(filters),
     sort: {
       type: "string",
       description: `Fields separated by commas, "-" for descending. Allowed: ${sortable.join(", ")}.`,

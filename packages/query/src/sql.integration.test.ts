@@ -1,5 +1,5 @@
 import { SQL } from "bun";
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { parseQuery, type Fields } from "./index.ts";
 import { toSql } from "./sql.ts";
 
@@ -45,4 +45,89 @@ test("page and limit cut the sorted records", async () => {
 
 test("without any Sort field the order is by id", async () => {
   expect(await ids({})).toEqual([1, 2, 3, 4, 5]);
+});
+
+const things: Fields = {
+  name: { type: "string", column: "name", filter: true },
+  price: { type: "number", column: "price", filter: true },
+  kind: { type: "enum", column: "kind", filter: true },
+  at: { type: "date", column: "at", filter: true },
+  owner: { type: "id", column: "owner", filter: true },
+  done: { type: "boolean", column: "done", filter: true },
+};
+const owner = "01900000-0000-7000-8000-000000000001";
+const other = "01900000-0000-7000-8000-000000000002";
+
+async function matching(params: Record<string, string>) {
+  const parsed = parseQuery(things, params);
+  if (!("data" in parsed)) throw new Error(JSON.stringify(parsed.errors));
+  const { where, text, params: values } = toSql(things, parsed.data);
+  const rows = await sql.unsafe(
+    `SELECT id FROM things WHERE ${where.text} ${text}`,
+    values,
+  );
+  const [{ count }] = await sql.unsafe(
+    `SELECT count(*) FROM things WHERE ${where.text}`,
+    where.params,
+  );
+  if (params.page === undefined) expect(Number(count)).toBe(rows.length);
+  return rows.map((row: { id: number }) => row.id);
+}
+
+describe("Filters", () => {
+  beforeAll(async () => {
+    await sql`CREATE TEMP TABLE things (id int, name text, price bigint, kind text,
+      at timestamptz(3), owner uuid, done boolean)`;
+    await sql`INSERT INTO things VALUES
+      (1, 'Kopi Susu', 10, 'a', '2026-12-01T00:00:00Z', ${owner}, true),
+      (2, 'kopi', 20, 'b', '2026-12-31T23:59:59.999Z', ${other}, false),
+      (3, ${"100%_\\"}, 30, 'c', '2027-01-01T00:00:00Z', ${owner}, false),
+      (4, NULL, NULL, NULL, NULL, NULL, NULL),
+      (5, '100ab', 5000000000, 'a', '2026-11-30T23:00:00Z', ${other}, true)`;
+  });
+
+  test.each<[string, string, number[]]>([
+    ["name][eq", "kopi", [2]],
+    ["name][eq", "KOPI", []],
+    ["name][neq", "kopi", [1, 3, 5]],
+    ["price][gt", "20", [3, 5]],
+    ["price][gte", "20", [2, 3, 5]],
+    ["price][lt", "20", [1]],
+    ["price][lte", "20", [1, 2]],
+    ["price][lt", "20.5", [1, 2]],
+    ["price][eq", "5000000000", [5]],
+    ["price][in", "10,30", [1, 3]],
+    ["kind][in", "a,b", [1, 2, 5]],
+    ["kind][nin", "a,b", [3]],
+    ["name][contains", "OPI", [1, 2]],
+    ["name][contains", "%", [3]],
+    ["name][contains", "_", [3]],
+    ["name][contains", "\\", [3]],
+    ["name][startsWith", "KO", [1, 2]],
+    ["name][startsWith", "100%", [3]],
+    ["name][startsWith", "100_", []],
+    ["name][endsWith", "susu", [1]],
+    ["name][endsWith", "_\\", [3]],
+    ["name][isNull", "true", [4]],
+    ["name][isNull", "0", [1, 2, 3, 5]],
+    ["at][eq", "2026-12-01T07:00:00+07:00", [1]],
+    ["at][gte", "2027-01-01", [3]],
+    ["at][in", "2026-12-01,2027-01-01", [1, 3]],
+    ["owner][eq", owner, [1, 3]],
+    ["owner][neq", owner, [2, 5]],
+    ["owner][nin", owner, [2, 5]],
+    ["done][eq", "true", [1, 5]],
+    ["done][eq", "false", [2, 3]],
+    ["done][neq", "1", [2, 3]],
+    ["name][eq", "' OR 1=1 --", []],
+    ["name][contains", "'; DROP TABLE things; --", []],
+  ])("filter[%s]=%s", async (key, value, expected) => {
+    expect(await matching({ [`filter[${key}]`]: value })).toEqual(expected);
+  });
+
+  test("all must hold, and they combine with pagination", async () => {
+    const both = { "filter[price][gte]": "20", "filter[price][lte]": "30" };
+    expect(await matching(both)).toEqual([2, 3]);
+    expect(await matching({ ...both, limit: "1", page: "3" })).toEqual([]);
+  });
 });

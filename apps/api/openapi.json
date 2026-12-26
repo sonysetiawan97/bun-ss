@@ -410,6 +410,460 @@
         ],
         "parameters": [
           {
+            "name": "filter[sku][eq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter[sku][neq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter[sku][in]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas."
+            }
+          },
+          {
+            "name": "filter[sku][nin]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas."
+            }
+          },
+          {
+            "name": "filter[sku][isNull]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "filter[sku][contains]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter[sku][startsWith]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter[sku][endsWith]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter[name][eq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter[name][neq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter[name][in]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas."
+            }
+          },
+          {
+            "name": "filter[name][nin]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas."
+            }
+          },
+          {
+            "name": "filter[name][isNull]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "filter[name][contains]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter[name][startsWith]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter[name][endsWith]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter[price][eq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "filter[price][neq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "filter[price][in]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas."
+            }
+          },
+          {
+            "name": "filter[price][nin]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas."
+            }
+          },
+          {
+            "name": "filter[price][isNull]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "filter[price][gt]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "filter[price][gte]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "filter[price][lt]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "filter[price][lte]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "filter[status][eq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["draft", "active", "sold"]
+            }
+          },
+          {
+            "name": "filter[status][neq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["draft", "active", "sold"]
+            }
+          },
+          {
+            "name": "filter[status][in]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas. Allowed: draft, active, sold."
+            }
+          },
+          {
+            "name": "filter[status][nin]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas. Allowed: draft, active, sold."
+            }
+          },
+          {
+            "name": "filter[status][isNull]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "filter[createdAt][eq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "filter[createdAt][neq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "filter[createdAt][in]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas."
+            }
+          },
+          {
+            "name": "filter[createdAt][nin]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas."
+            }
+          },
+          {
+            "name": "filter[createdAt][isNull]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "filter[createdAt][gt]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "filter[createdAt][gte]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "filter[createdAt][lt]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "filter[createdAt][lte]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "filter[updatedAt][eq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "filter[updatedAt][neq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "filter[updatedAt][in]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas."
+            }
+          },
+          {
+            "name": "filter[updatedAt][nin]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas."
+            }
+          },
+          {
+            "name": "filter[updatedAt][isNull]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "filter[updatedAt][gt]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "filter[updatedAt][gte]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "filter[updatedAt][lt]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "filter[updatedAt][lte]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "filter[createdBy][eq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "filter[createdBy][neq]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "filter[createdBy][in]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas."
+            }
+          },
+          {
+            "name": "filter[createdBy][nin]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Values separated by commas."
+            }
+          },
+          {
+            "name": "filter[createdBy][isNull]",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,

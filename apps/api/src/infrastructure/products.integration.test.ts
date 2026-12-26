@@ -197,3 +197,98 @@ test.each([
     error: { code: "VALIDATION_ERROR", details: [{ field }] },
   });
 });
+
+test("every recipe works, and total counts the filtered products only", async () => {
+  // A new user, whose `createdBy` keeps these products apart from those of the other tests.
+  const actor = crypto.randomUUID();
+  const mine = `filter[createdBy][eq]=${actor}`;
+  const token = await signToken("user", "1m", actor);
+  for (const [name, price, status] of [
+    ["b Kopi", 1000, "active"],
+    ["a kopi", 1000, "draft"],
+    ["Teh", 5000, "active"],
+    ["Susu", 9000, "sold"],
+  ] as const) {
+    const res = await fetch(new URL("/products", server.url), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(newInput({ name, price, status })),
+    });
+    expect(res.status).toBe(201);
+    // Audit Fields hold milliseconds, so this keeps the times apart.
+    await Bun.sleep(2);
+  }
+  const names = async (query: string) =>
+    (await listed(`${mine}&${query}`)).data.map((p) => p.name);
+
+  expect(
+    await names("filter[price][gte]=1000&filter[price][lte]=5000"),
+  ).toEqual(["Teh", "a kopi", "b Kopi"]);
+  const year = new Date().getUTCFullYear();
+  expect(
+    await names(
+      `filter[createdAt][gte]=${year}-01-01T00:00:00Z&filter[createdAt][lt]=${year + 1}-01-01T00:00:00Z`,
+    ),
+  ).toHaveLength(4);
+  expect(await names("sort=-createdAt")).toEqual([
+    "Susu",
+    "Teh",
+    "a kopi",
+    "b Kopi",
+  ]);
+  expect(await names("sort=price,name")).toEqual([
+    "a kopi",
+    "b Kopi",
+    "Teh",
+    "Susu",
+  ]);
+  expect(
+    await names(
+      "filter[status][eq]=active&filter[name][contains]=kopi&sort=-createdAt",
+    ),
+  ).toEqual(["b Kopi"]);
+
+  const page = await listed(`${mine}&filter[status][neq]=sold&limit=2`);
+  expect(page.meta.pagination).toEqual({
+    page: 1,
+    limit: 2,
+    total: 3,
+    totalPages: 2,
+  });
+});
+
+test.each(["sku", "name"])(
+  "List takes SQL in a %s Filter as plain text",
+  async (field) => {
+    const value = encodeURIComponent("' OR '1'='1");
+    const found = await listed(`filter[${field}][eq]=${value}`);
+    expect(found.meta.pagination.total).toBe(0);
+  },
+);
+
+test.each([
+  ["filter[nope][eq]=1", "filter[nope][eq]"],
+  ["filter[price][contains]=1", "filter[price][contains]"],
+  ["filter[price][gte]=cheap", "filter[price][gte]"],
+  ["filter[status][eq]=draft&filter[status][eq]=sold", "filter[status][eq]"],
+  ["filter[status]=active", "filter[status]"],
+])("List rejects %s", async (query, field) => {
+  const res = await list(query);
+  expect(res.status).toBe(400);
+  expect(await checkContract(res, "GET", "/products")).toMatchObject({
+    error: { code: "INVALID_QUERY", details: [{ field }] },
+  });
+});
+
+test("List reports several wrong parameters together", async () => {
+  const res = await list("filter[nope][eq]=1&filter[price][eq]=x&limit=0");
+  const { error } = (await res.json()) as {
+    error: { code: string; details: { field: string }[] };
+  };
+  expect(error.code).toBe("INVALID_QUERY");
+  expect(error.details.map((d) => d.field).sort()).toEqual([
+    "filter[nope][eq]",
+    "filter[price][eq]",
+    "limit",
+  ]);
+});

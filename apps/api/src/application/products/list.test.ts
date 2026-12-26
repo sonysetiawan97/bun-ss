@@ -5,7 +5,7 @@ import { inMemoryProductRepository } from "./in-memory-product-repository";
 import { list } from "./list";
 
 const actor = { id: crypto.randomUUID(), role: "user", sessionId: "s" };
-const query = { sort: [], page: 1, limit: 20 };
+const query = { filters: [], sort: [], page: 1, limit: 20 };
 
 test("gives one page and the count of all products", async () => {
   const products = inMemoryProductRepository();
