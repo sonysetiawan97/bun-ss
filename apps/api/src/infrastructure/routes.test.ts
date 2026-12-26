@@ -1,8 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
 import { checkContract } from "./contract-check";
-import { api } from "./routes";
+import { createApi } from "./routes";
+import { verify } from "./test-token";
 
-const server = Bun.serve({ port: 0, ...api });
+const server = Bun.serve({ port: 0, ...createApi(verify) });
 afterAll(() => server.stop(true));
 
 const meta = { requestId: expect.any(String) };

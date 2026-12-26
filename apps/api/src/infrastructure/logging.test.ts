@@ -11,7 +11,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { z } from "zod";
 import { logged, loggedRoutes } from "./logging";
-import { api } from "./routes";
+import { createApi } from "./routes";
+import { verify } from "./test-token";
 
 const dir = mkdtempSync(`${tmpdir()}/api-logs-`);
 const before = process.env.LOG_DIR;
@@ -39,7 +40,7 @@ const caused = Object.entries(causes).map(([name, cause]) =>
     },
   }),
 );
-const server = Bun.serve({ port: 0, ...api });
+const server = Bun.serve({ port: 0, ...createApi(verify) });
 const broken = Bun.serve({
   port: 0,
   routes: loggedRoutes(toRoutes([boom, ...caused])),

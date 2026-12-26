@@ -2,9 +2,10 @@ import { notFound } from "@ss/http";
 import { afterAll, expect, test } from "bun:test";
 import { checkContract } from "./contract-check";
 import { docsRoutes } from "./docs";
-import { api, contract } from "./routes";
+import { contract, createApi } from "./routes";
+import { verify } from "./test-token";
 
-const server = Bun.serve({ port: 0, ...api });
+const server = Bun.serve({ port: 0, ...createApi(verify) });
 afterAll(() => server.stop(true));
 
 const get = (path: string) => fetch(new URL(path, server.url));

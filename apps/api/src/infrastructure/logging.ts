@@ -2,6 +2,7 @@ import { requestIdOf, unexpectedErrorOf } from "@ss/http";
 import { createLogger } from "@ss/logger";
 import { fileDestination } from "@ss/logger/file";
 import { resolve } from "node:path";
+import { getActor } from "./auth";
 
 const appDir = resolve(import.meta.dir, "../..");
 
@@ -30,7 +31,7 @@ export function logged(handler: Handler) {
         path: new URL(request.url).pathname,
         status,
         durationMs: Math.round(performance.now() - start),
-        actorId: null,
+        actorId: getActor(request)?.id ?? null,
         error,
       });
     let response: Response;

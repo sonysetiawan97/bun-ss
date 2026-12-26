@@ -1,4 +1,5 @@
 export {
+  failure,
   HttpError,
   notFound,
   requestError,

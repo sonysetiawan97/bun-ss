@@ -9,8 +9,12 @@
     "openapi": "bun scripts/generate-openapi.ts && bun fmt openapi.json"
   },
   "dependencies": {
+    "@ss/auth": "workspace:*",
     "@ss/http": "workspace:*",
     "@ss/logger": "workspace:*",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "jose": "6.3.1"
   }
 }

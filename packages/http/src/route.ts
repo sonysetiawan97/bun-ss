@@ -45,6 +45,8 @@ export interface RouteDefinition<
     query: Input<Query>;
     body: Input<Body>;
     requestId: string;
+    /** The request itself, for what the application tied to it, such as the Actor. Its body is already read. */
+    request: Request;
   }) => InferOutput<Data> | Promise<InferOutput<Data>>;
 }
 
@@ -81,11 +83,7 @@ export function route<
     const requestId = requestIdOf(request);
     try {
       const params = await validate(definition.params, rawParams, "params");
-      const query = await validate(
-        definition.query,
-        queryOf(request),
-        "query",
-      );
+      const query = await validate(definition.query, queryOf(request), "query");
       const body = await readBody(definition.body, request);
       const parts = { params, query, body };
       const wrong = requestParts.find((part) => parts[part].invalid.length);
@@ -101,6 +99,7 @@ export function route<
         query: query.value,
         body: body.value,
         requestId,
+        request,
       } as Parameters<typeof handler>[0]);
       return success(data, requestId, status);
     } catch (error) {
