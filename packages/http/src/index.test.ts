@@ -273,3 +273,22 @@ void (() => {
     handler: ({ body }) => ({ ok: body.ok }),
   });
 });
+
+test("a paginated route puts the pagination and its total pages in meta", async () => {
+  const listing = route({
+    method: "GET",
+    path: "/items",
+    access: "public",
+    response: z.array(z.string()),
+    paginated: true,
+    handler: () => ({
+      data: ["a"],
+      pagination: { page: 2, limit: 2, total: 3 },
+    }),
+  });
+  const res = await listing.handle(new Request("http://localhost/items"));
+  expect(await res.json()).toMatchObject({
+    data: ["a"],
+    meta: { pagination: { page: 2, limit: 2, total: 3, totalPages: 2 } },
+  });
+});

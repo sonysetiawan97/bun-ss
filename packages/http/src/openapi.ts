@@ -142,9 +142,11 @@ function queryParametersOf(route: Route): Operation["parameters"] {
 
 function responsesOf(route: Route): Operation["responses"] {
   const responses: Operation["responses"] = {
-    [route.status]: responseOf("Success", {
-      data: schemaOf(route, route.response, "output"),
-    }),
+    [route.status]: responseOf(
+      "Success",
+      { data: schemaOf(route, route.response, "output") },
+      route.paginated,
+    ),
   };
   const codesByStatus: Record<number, ErrorCode[]> = {};
   for (const code of errorsOf(route))
@@ -190,8 +192,20 @@ function objectSchema(
 function responseOf(
   description: string,
   body: Record<string, JsonSchema>,
+  paginated = false,
 ): Operation["responses"][string] {
-  const meta = objectSchema({ requestId: { type: "string" } });
+  const count = { type: "integer" };
+  const meta = objectSchema({
+    requestId: { type: "string" },
+    ...(paginated && {
+      pagination: objectSchema({
+        page: count,
+        limit: count,
+        total: count,
+        totalPages: count,
+      }),
+    }),
+  });
   return {
     description,
     content: {

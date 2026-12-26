@@ -86,12 +86,27 @@ export function internalError(error: unknown, requestId: string): Response {
   return response;
 }
 
+/** Where a page of records stands among all of them. */
+export interface Pagination {
+  page: number;
+  limit: number;
+  total: number;
+}
+
 export function success(
   data: unknown,
   requestId: string,
   status = 200,
+  pagination?: Pagination,
 ): Response {
-  return Response.json({ data: data ?? null, meta: { requestId } }, { status });
+  const meta = {
+    requestId,
+    pagination: pagination && {
+      ...pagination,
+      totalPages: Math.ceil(pagination.total / pagination.limit),
+    },
+  };
+  return Response.json({ data: data ?? null, meta }, { status });
 }
 
 export function failure(

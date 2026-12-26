@@ -1,6 +1,8 @@
 import { HttpError, route, type Route } from "@ss/http";
+import { parseQuery, queryParameters, type Fields } from "@ss/query";
 import { z } from "zod";
 import { add } from "../../application/products/add";
+import { list } from "../../application/products/list";
 import type { ProductRepository } from "../../application/products/product-repository";
 import { read } from "../../application/products/read";
 import {
@@ -10,6 +12,7 @@ import {
   type Product,
 } from "../../domain/product";
 import { getActor } from "../auth";
+import { productFields } from "../database/products";
 
 // PostgreSQL cannot store a NUL character in text.
 const text = z.string().regex(/^[^\0]+$/);
@@ -37,6 +40,22 @@ const product = z.object({
   deletedAt: time.nullable(),
   deletedBy: z.uuid().nullable(),
 });
+
+/** Lets `query` validate the query string, and describe it in the API Contract. */
+function listQuery(fields: Fields) {
+  const parameters = Object.entries(queryParameters(fields)).map(
+    ([name, schema]) => [name, z.unknown().optional().meta(schema)],
+  );
+  return z
+    .object(Object.fromEntries(parameters))
+    .transform((params, context) => {
+      const parsed = parseQuery(fields, params);
+      if ("data" in parsed) return parsed.data;
+      for (const { field, message } of parsed.errors)
+        context.addIssue({ code: "custom", path: [field], message });
+      return z.NEVER;
+    });
+}
 
 const toResponse = (stored: Product) => ({
   ...stored,
@@ -66,6 +85,26 @@ export function productRoutes(products: ProductRepository): Route[] {
       errors: ["CONFLICT"],
       handler: ({ body, request }) =>
         add(products, getActor(request)!, body).then(toResponse, refused),
+    }),
+    route({
+      method: "GET",
+      path: "/products",
+      access: "products:list",
+      query: listQuery(productFields),
+      response: z.array(product),
+      paginated: true,
+      handler: async ({ query, request }) => {
+        const { products: found, total } = await list(
+          products,
+          getActor(request)!,
+          query,
+        );
+        const { page, limit } = query;
+        return {
+          data: found.map(toResponse),
+          pagination: { page, limit, total },
+        };
+      },
     }),
     route({
       method: "GET",

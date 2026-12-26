@@ -76,3 +76,17 @@ test.each(guarded.map(({ method, path }) => [method, path]))(
     });
   },
 );
+
+test("GET /products of no records has no pages", async () => {
+  const res = await fetch(new URL("/products", server.url), {
+    headers: { Authorization: `Bearer ${await signToken()}` },
+  });
+  expect(res.status).toBe(200);
+  expect(await checkContract(res, "GET", "/products")).toEqual({
+    data: [],
+    meta: {
+      requestId: expect.any(String),
+      pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
+    },
+  });
+});

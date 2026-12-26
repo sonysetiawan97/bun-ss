@@ -7,6 +7,7 @@ export {
   unexpectedErrorOf,
   type ErrorCode,
   type ErrorDetail,
+  type Pagination,
   type RequestPart,
 } from "./response.ts";
 export {
@@ -14,6 +15,7 @@ export {
   toRoutes,
   type Access,
   type Method,
+  type Page,
   type Route,
   type RouteDefinition,
 } from "./route.ts";

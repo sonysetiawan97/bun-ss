@@ -98,6 +98,92 @@ test("Read of an unknown product answers 404", async () => {
   });
 });
 
+const list = (query: string) =>
+  fetch(new URL(`/products?${query}`, server.url), { headers });
+
+interface Listed {
+  data: { name: string; price: number }[];
+  meta: {
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    };
+  };
+}
+
+async function listed(query: string) {
+  const res = await list(query);
+  expect(res.status).toBe(200);
+  return (await checkContract(res, "GET", "/products")) as Listed;
+}
+
+test("List gives the newest product first, page by page", async () => {
+  const names = ["first", "second", "third"];
+  for (const name of names) {
+    await add(newInput({ name }));
+    // Audit Fields hold milliseconds, so this keeps the times apart.
+    await Bun.sleep(2);
+  }
+
+  const one = await listed("limit=2");
+  expect(one.data.map((p) => p.name)).toEqual(["third", "second"]);
+  const { total } = one.meta.pagination;
+  expect(one.meta.pagination).toEqual({
+    page: 1,
+    limit: 2,
+    total,
+    totalPages: Math.ceil(total / 2),
+  });
+  expect((await listed("limit=2&page=2")).data[0]!.name).toBe("first");
+  expect((await listed("")).meta.pagination).toMatchObject({
+    page: 1,
+    limit: 20,
+  });
+
+  const past = await listed(`page=${total + 1}`);
+  expect(past.data).toEqual([]);
+  expect(past.meta.pagination.total).toBe(total);
+});
+
+test("List sorts by several fields in both directions", async () => {
+  // Prices above every other test's, so that these come first under `-price`.
+  const top = 8_000_000_000_000;
+  for (const [name, price] of [
+    ["b", top + 1],
+    ["A", top + 1],
+    ["c", top + 2],
+  ] as const)
+    await add(newInput({ name, price }));
+
+  const names = async (query: string) =>
+    (await listed(query)).data.map((p) => p.name);
+  expect(await names("sort=-price,name&limit=3")).toEqual(["c", "A", "b"]);
+  expect(await names("sort=-price,-name&limit=3")).toEqual(["c", "b", "A"]);
+});
+
+test.each(["sku", "name", "price", "status", "createdAt", "updatedAt"])(
+  "List can sort by %s",
+  async (field) => {
+    await listed(`sort=${field},-${field}`);
+  },
+);
+
+test.each([
+  ["sort=createdBy", "sort"],
+  ["sort=id", "sort"],
+  ["page=0", "page"],
+  ["limit=101", "limit"],
+  ["limit=1&limit=2", "limit"],
+])("List rejects %s", async (query, field) => {
+  const res = await list(query);
+  expect(res.status).toBe(400);
+  expect(await checkContract(res, "GET", "/products")).toMatchObject({
+    error: { code: "INVALID_QUERY", details: [{ field }] },
+  });
+});
+
 test.each([
   [{ sku: "" }, "sku"],
   [{ name: "a\0b" }, "name"],

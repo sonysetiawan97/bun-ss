@@ -8,6 +8,7 @@ import {
   success,
   type ErrorCode,
   type ErrorDetail,
+  type Pagination,
 } from "./response.ts";
 import type {
   InferOutput,
@@ -24,11 +25,22 @@ type Input<Schema> = Schema extends StandardSchemaV1
   ? InferOutput<Schema>
   : undefined;
 
+export interface Page<Records> {
+  data: Records;
+  pagination: Pagination;
+}
+
+type Output<
+  Data extends StandardSchemaV1,
+  Paginated extends boolean,
+> = Paginated extends true ? Page<InferOutput<Data>> : InferOutput<Data>;
+
 export interface RouteDefinition<
   Params,
   Query,
   Body,
   Data extends StandardSchemaV1,
+  Paginated extends boolean = false,
 > {
   method: Method;
   path: string;
@@ -38,6 +50,8 @@ export interface RouteDefinition<
   body?: Body;
   response: Data;
   status?: 200 | 201;
+  /** The handler then gives a page: its records as `data`, and `pagination`. */
+  paginated?: Paginated;
   /** Errors the handler throws. Those of validation, access and crashes are implied. */
   errors?: ErrorCode[];
   handler: (input: {
@@ -47,7 +61,7 @@ export interface RouteDefinition<
     requestId: string;
     /** The request itself, for what the application tied to it, such as the Actor. Its body is already read. */
     request: Request;
-  }) => InferOutput<Data> | Promise<InferOutput<Data>>;
+  }) => Output<Data, Paginated> | Promise<Output<Data, Paginated>>;
 }
 
 export interface Route {
@@ -59,6 +73,7 @@ export interface Route {
   body?: StandardSchemaV1;
   response: StandardSchemaV1;
   status: 200 | 201;
+  paginated?: boolean;
   errors?: ErrorCode[];
   handle: (
     request: Request,
@@ -71,11 +86,12 @@ export function route<
   Params extends StandardSchemaV1 | undefined = undefined,
   Query extends StandardSchemaV1 | undefined = undefined,
   Body extends StandardSchemaV1 | undefined = undefined,
+  Paginated extends boolean = false,
 >({
   handler,
   status = 200,
   ...definition
-}: RouteDefinition<Params, Query, Body, Data>): Route {
+}: RouteDefinition<Params, Query, Body, Data, Paginated>): Route {
   async function handle(
     request: Request,
     rawParams: Record<string, string> = {},
@@ -101,7 +117,9 @@ export function route<
         requestId,
         request,
       } as Parameters<typeof handler>[0]);
-      return success(data, requestId, status);
+      if (!definition.paginated) return success(data, requestId, status);
+      const page = data as Page<unknown>;
+      return success(page.data, requestId, status, page.pagination);
     } catch (error) {
       if (error instanceof HttpError) return failure(error, requestId);
       return internalError(error, requestId);
