@@ -78,6 +78,6 @@ One row is one Session: one user's login on one device. Written by `apps/auth` t
 
 Ended and expired rows are deleted, not soft-deleted.
 
-**Keys:** `INDEX (userId)` serves Terminate and the clearing of expired Sessions.
+**Keys:** `INDEX (userId)` serves Terminate and the clearing of expired Sessions. `INDEX (refreshTokenHash)` and `INDEX (previousTokenHash)` serve refresh.
 
 **Relations:** `userId` → `users.id` (on delete cascade).

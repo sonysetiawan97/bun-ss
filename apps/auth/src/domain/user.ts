@@ -22,6 +22,12 @@ export class EmailTakenError extends Error {
   }
 }
 
+export class InvalidRefreshTokenError extends Error {
+  constructor() {
+    super("Refresh token is invalid");
+  }
+}
+
 /** One error for both causes, so that an answer does not tell which emails exist. */
 export class InvalidCredentialsError extends Error {
   constructor() {

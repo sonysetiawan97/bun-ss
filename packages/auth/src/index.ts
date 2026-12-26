@@ -75,6 +75,14 @@ export interface SessionStore {
   add(session: Session): Promise<void>;
   /** Removes the Sessions of the user that have expired at `now`. */
   removeExpired(userId: string, now: Date): Promise<void>;
+  /** The Session whose current or previous refresh token has this hash. */
+  findByTokenHash(hash: string): Promise<Session | undefined>;
+  /**
+   * Stores the Session only while its current hash is still `expectedHash`, in one atomic step,
+   * and tells whether it did.
+   */
+  replace(session: Session, expectedHash: string): Promise<boolean>;
+  remove(id: string): Promise<void>;
 }
 
 // A refresh token is random, so a plain hash is enough: there is nothing to guess.
@@ -88,6 +96,9 @@ async function hashToken(token: string) {
   ).join("");
 }
 
+const newToken = () =>
+  base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
+
 /**
  * Stores a new Session, 30 days long by default, and gives its refresh token.
  * It also clears the user's expired Sessions.
@@ -97,7 +108,7 @@ export async function startSession(
   { id, userId }: { id: string; userId: string },
   ttlSeconds = 2_592_000,
 ): Promise<string> {
-  const token = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
+  const token = newToken();
   const now = new Date();
   await sessions.removeExpired(userId, now);
   await sessions.add({
@@ -109,6 +120,44 @@ export async function startSession(
     expiresAt: new Date(now.getTime() + ttlSeconds * 1000),
   });
   return token;
+}
+
+/** How long the replaced token is only rejected, so that two tabs can refresh together. */
+const reuseWindowMs = 10_000;
+
+/**
+ * Exchanges a refresh token: its Session gets a new token and a new period, 30 days long by default.
+ * Gives `undefined` for a token that is refused. Reuse of the previous token after 10 seconds
+ * also removes the Session.
+ */
+export async function refreshSession(
+  sessions: SessionStore,
+  token: string,
+  ttlSeconds = 2_592_000,
+): Promise<{ id: string; userId: string; refreshToken: string } | undefined> {
+  const hash = await hashToken(token);
+  const session = await sessions.findByTokenHash(hash);
+  const now = new Date();
+  if (!session || session.expiresAt <= now) return;
+  if (session.refreshTokenHash !== hash) {
+    // The previous token, so the Session has been refreshed.
+    if (now.getTime() - session.refreshedAt!.getTime() > reuseWindowMs)
+      await sessions.remove(session.id);
+    return;
+  }
+  const refreshToken = newToken();
+  const replaced = await sessions.replace(
+    {
+      ...session,
+      refreshTokenHash: await hashToken(refreshToken),
+      previousTokenHash: hash,
+      refreshedAt: now,
+      expiresAt: new Date(now.getTime() + ttlSeconds * 1000),
+    },
+    hash,
+  );
+  if (!replaced) return;
+  return { id: session.id, userId: session.userId, refreshToken };
 }
 
 export class ForbiddenError extends Error {

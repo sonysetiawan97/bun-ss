@@ -1,4 +1,4 @@
-import type { SessionStore } from "@ss/auth";
+import type { Session, SessionStore } from "@ss/auth";
 
 export function sessionStore(sql: Bun.SQL): SessionStore {
   return {
@@ -8,6 +8,22 @@ export function sessionStore(sql: Bun.SQL): SessionStore {
     async removeExpired(userId, now) {
       await sql`
         DELETE FROM sessions WHERE user_id = ${userId} AND expires_at <= ${now}`;
+    },
+    async findByTokenHash(hash) {
+      const [session] = await sql<Session[]>`
+        SELECT * FROM sessions
+        WHERE refresh_token_hash = ${hash} OR previous_token_hash = ${hash}`;
+      return session;
+    },
+    async replace(session, expectedHash) {
+      const rows = await sql`
+        UPDATE sessions SET ${sql(session)}
+        WHERE id = ${session.id} AND refresh_token_hash = ${expectedHash}
+        RETURNING id`;
+      return rows.length > 0;
+    },
+    async remove(id) {
+      await sql`DELETE FROM sessions WHERE id = ${id}`;
     },
   };
 }

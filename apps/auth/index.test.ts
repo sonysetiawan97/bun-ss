@@ -26,6 +26,8 @@ test.each([
   ["JWT_PUBLIC_KEY", ""],
   ["JWT_PUBLIC_KEY", "not a key"],
   ["DATABASE_URL", ""],
+  ["ACCESS_TOKEN_TTL_SECONDS", "15m"],
+  ["REFRESH_TOKEN_TTL_SECONDS", "0"],
 ])("the server does not start with %s %p", async (name, value) => {
   const server = start({ [name]: value });
   expect(await server.exited).not.toBe(0);

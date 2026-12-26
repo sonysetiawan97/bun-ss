@@ -1,5 +1,7 @@
 import { route } from "@ss/http";
-import { afterAll, expect, spyOn, test } from "bun:test";
+import { afterAll, expect, setSystemTime, spyOn, test } from "bun:test";
+import { decodeJwt } from "jose";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { z } from "zod";
 import { checkContract } from "./contract-check";
@@ -7,7 +9,7 @@ import { openDatabase } from "./database/database";
 import { sessionStore } from "./database/sessions";
 import { userRepository } from "./database/users";
 import { appRoutes, createApi } from "./routes";
-import { issue, verify } from "./test-keys";
+import { issue, privatePem, publicPem, verify } from "./test-keys";
 
 // `bun run test:integration` starts PostgreSQL and builds this database from the migrations.
 const databaseUrl = process.env.AUTH_DATABASE_URL;
@@ -159,6 +161,156 @@ test("a route that is not public takes an issued token, and no other request", a
   expect((await get({ Authorization: `Bearer ${accessToken}` })).status).toBe(
     200,
   );
+});
+
+const postRefresh = (refreshToken: string) =>
+  post("/auth/refresh", { refreshToken });
+
+async function refresh(refreshToken: string) {
+  const res = await postRefresh(refreshToken);
+  expect(res.status).toBe(200);
+  const body = await checkContract(res, "POST", "/auth/refresh");
+  return (body as { data: { accessToken: string; refreshToken: string } }).data;
+}
+
+async function expectRefused(refreshToken: string) {
+  const res = await postRefresh(refreshToken);
+  expect(res.status).toBe(401);
+  expect(await checkContract(res, "POST", "/auth/refresh")).toMatchObject({
+    error: { code: "UNAUTHENTICATED" },
+  });
+}
+
+const later = (ms: number) => setSystemTime(new Date(Date.now() + ms));
+const day = 86_400_000;
+
+async function newSession() {
+  const { id, email } = await register();
+  return { id, email, ...(await logIn(email)) };
+}
+
+test("refresh answers new tokens and a new 30-day period", async () => {
+  const { id, refreshToken } = await newSession();
+  later(day);
+  const tokens = await refresh(refreshToken);
+  const [session] = await sessionsOf(id);
+  const days = (session.expiresAt.getTime() - Date.now()) / day;
+  setSystemTime();
+
+  expect(tokens.refreshToken).not.toBe(refreshToken);
+  expect(days).toBeCloseTo(30, 3);
+  expect(JSON.stringify(session)).not.toContain(tokens.refreshToken);
+});
+
+test("the previous token within 10 seconds answers 401, and the Session continues", async () => {
+  const first = await newSession();
+  setSystemTime(new Date());
+  const second = await refresh(first.refreshToken);
+  later(10_000);
+  await expectRefused(first.refreshToken);
+  await refresh(second.refreshToken);
+  setSystemTime();
+});
+
+test("the previous token after 10 seconds answers 401 and ends the Session", async () => {
+  const first = await newSession();
+  setSystemTime(new Date());
+  const second = await refresh(first.refreshToken);
+  later(10_001);
+  await expectRefused(first.refreshToken);
+  await expectRefused(second.refreshToken);
+  setSystemTime();
+  expect(await sessionsOf(first.id)).toHaveLength(0);
+});
+
+test("of two refreshes at once with one token, exactly one succeeds", async () => {
+  // Repeated, as one pair may happen to run one after the other.
+  for (let i = 0; i < 5; i++) {
+    const { refreshToken } = await newSession();
+    const answers = await Promise.all([
+      postRefresh(refreshToken),
+      postRefresh(refreshToken),
+    ]);
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 401]);
+    const winner = answers.find((res) => res.ok)!;
+    const { data } = (await winner.json()) as {
+      data: { refreshToken: string };
+    };
+    await refresh(data.refreshToken);
+  }
+});
+
+test("an unknown or expired token answers 401", async () => {
+  await expectRefused("unknown");
+  const { refreshToken } = await newSession();
+  later(30 * day);
+  await expectRefused(refreshToken);
+  setSystemTime();
+});
+
+test("a changed Role appears in the next access token", async () => {
+  const { id, accessToken, refreshToken } = await newSession();
+  await sql`UPDATE users SET role = 'admin' WHERE id = ${id}`;
+  const tokens = await refresh(refreshToken);
+  expect(await verify(tokens.accessToken)).toEqual({
+    ...(await verify(accessToken))!,
+    role: "admin",
+  });
+});
+
+test("a soft-deleted user's token answers 401", async () => {
+  const { id, refreshToken } = await newSession();
+  await sql`UPDATE users SET deleted_at = now() WHERE id = ${id}`;
+  await expectRefused(refreshToken);
+});
+
+test("both token durations follow their environment variables", async () => {
+  const { email } = await register();
+  const child = Bun.spawn(
+    [process.execPath, resolve(import.meta.dir, "../../index.ts")],
+    {
+      cwd: tmpdir(),
+      env: {
+        ...process.env,
+        DATABASE_URL: databaseUrl,
+        JWT_PRIVATE_KEY: privatePem,
+        JWT_PUBLIC_KEY: publicPem,
+        ACCESS_TOKEN_TTL_SECONDS: "60",
+        REFRESH_TOKEN_TTL_SECONDS: "120",
+        PORT: "0",
+      },
+      stdout: "pipe",
+      stderr: "inherit",
+    },
+  );
+  try {
+    const { value } = await child.stdout.getReader().read();
+    const url = /http\S+/.exec(new TextDecoder().decode(value))![0];
+    let tokens = { refreshToken: "" };
+    for (const [path, body] of [
+      ["/auth/login", () => ({ email, password })],
+      ["/auth/refresh", () => ({ refreshToken: tokens.refreshToken })],
+    ] as const) {
+      const res = await fetch(new URL(path, url), {
+        method: "POST",
+        body: JSON.stringify(body()),
+      });
+      const { data } = (await res.json()) as {
+        data: { accessToken: string; refreshToken: string };
+      };
+      tokens = data;
+      const { exp, iat, sid } = decodeJwt(data.accessToken);
+      expect(exp! - iat!).toBe(60);
+      const [session] =
+        await sql`SELECT expires_at FROM sessions WHERE id = ${sid as string}`;
+      const seconds = (session.expiresAt.getTime() - Date.now()) / 1000;
+      expect(seconds).toBeGreaterThan(110);
+      expect(seconds).toBeLessThanOrEqual(120);
+    }
+  } finally {
+    child.kill();
+    await child.exited;
+  }
 });
 
 const addAdmin = async (email: string, input: string) => {

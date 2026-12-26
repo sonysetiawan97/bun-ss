@@ -10,6 +10,7 @@ export async function login(
   sessions: SessionStore,
   issue: IssueToken,
   { email, password }: { email: string; password: string },
+  refreshTtlSeconds?: number,
 ) {
   const user = await users.findByEmail(email.toLowerCase());
   const matches = await Bun.password.verify(
@@ -18,10 +19,11 @@ export async function login(
   );
   if (!user || !matches) throw new InvalidCredentialsError();
   const sessionId = Bun.randomUUIDv7();
-  const refreshToken = await startSession(sessions, {
-    id: sessionId,
-    userId: user.id,
-  });
+  const refreshToken = await startSession(
+    sessions,
+    { id: sessionId, userId: user.id },
+    refreshTtlSeconds,
+  );
   const accessToken = await issue({
     id: user.id,
     role: user.role,

@@ -12,6 +12,11 @@ export function userRepository(sql: Bun.SQL): UserRepository {
         throw new EmailTakenError();
       }
     },
+    async read(id) {
+      const [user] = await sql<User[]>`
+        SELECT * FROM users WHERE id = ${id} AND deleted_at IS NULL`;
+      return user;
+    },
     async findByEmail(email) {
       const [user] = await sql<User[]>`
         SELECT * FROM users WHERE email = ${email} AND deleted_at IS NULL`;

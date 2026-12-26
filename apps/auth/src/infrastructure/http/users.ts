@@ -2,11 +2,13 @@ import type { IssueToken, SessionStore } from "@ss/auth";
 import { HttpError, route, type Route } from "@ss/http";
 import { z } from "zod";
 import { login } from "../../application/login";
+import { refresh } from "../../application/refresh";
 import { register } from "../../application/register";
 import type { UserRepository } from "../../application/user-repository";
 import {
   EmailTakenError,
   InvalidCredentialsError,
+  InvalidRefreshTokenError,
   roles,
 } from "../../domain/user";
 
@@ -24,11 +26,25 @@ const credentials = z.object({
   password: z.string().min(1),
 });
 
+function unauthenticated(error: unknown): never {
+  if (
+    error instanceof InvalidCredentialsError ||
+    error instanceof InvalidRefreshTokenError
+  )
+    throw new HttpError("UNAUTHENTICATED", error.message);
+  throw error;
+}
+
 export function userRoutes(
   users: UserRepository,
   sessions: SessionStore,
   issue: IssueToken,
+  refreshTtlSeconds?: number,
 ): Route[] {
+  const tokens = z.object({
+    accessToken: z.string(),
+    refreshToken: z.string(),
+  });
   return [
     route({
       method: "POST",
@@ -58,14 +74,28 @@ export function userRoutes(
       path: "/auth/login",
       access: "public",
       body: credentials,
-      response: z.object({ accessToken: z.string(), refreshToken: z.string() }),
+      response: tokens,
       errors: ["UNAUTHENTICATED"],
       handler: ({ body }) =>
-        login(users, sessions, issue, body).catch((error) => {
-          if (error instanceof InvalidCredentialsError)
-            throw new HttpError("UNAUTHENTICATED", error.message);
-          throw error;
-        }),
+        login(users, sessions, issue, body, refreshTtlSeconds).catch(
+          unauthenticated,
+        ),
+    }),
+    route({
+      method: "POST",
+      path: "/auth/refresh",
+      access: "public",
+      body: z.object({ refreshToken: z.string().min(1) }),
+      response: tokens,
+      errors: ["UNAUTHENTICATED"],
+      handler: ({ body }) =>
+        refresh(
+          users,
+          sessions,
+          issue,
+          body.refreshToken,
+          refreshTtlSeconds,
+        ).catch(unauthenticated),
     }),
   ];
 }

@@ -2,6 +2,7 @@ import { expect, setSystemTime, test } from "bun:test";
 import {
   checkPrivilege,
   ForbiddenError,
+  refreshSession,
   startSession,
   tokenIssuer,
   tokenVerifier,
@@ -134,6 +135,9 @@ test("a new Session stores only the hash of its refresh token, for 30 days", asy
     add: async (session: Session) => void added.push(session),
     removeExpired: async (userId: string, now: Date) =>
       void cleared.push([userId, now]),
+    findByTokenHash: async () => undefined,
+    replace: async () => false,
+    remove: async () => {},
   };
   setSystemTime(new Date("2027-01-01T00:00:00Z"));
   const first = await startSession(store, { id: "s1", userId: "user-1" });
@@ -153,4 +157,90 @@ test("a new Session stores only the hash of its refresh token, for 30 days", asy
     expiresAt: new Date("2027-01-31T00:00:00Z"),
   });
   expect(cleared[0]).toEqual(["user-1", new Date("2027-01-01T00:00:00Z")]);
+});
+
+/** A store holding one Session, and the refresh token that started it. */
+async function startedSession(ttlSeconds?: number) {
+  const stored = new Map<string, Session>();
+  const store = {
+    add: async (session: Session) => void stored.set(session.id, session),
+    removeExpired: async () => {},
+    findByTokenHash: async (hash: string) =>
+      [...stored.values()].find(
+        (s) => s.refreshTokenHash === hash || s.previousTokenHash === hash,
+      ),
+    replace: async (session: Session, expectedHash: string) => {
+      if (stored.get(session.id)?.refreshTokenHash !== expectedHash)
+        return false;
+      stored.set(session.id, session);
+      return true;
+    },
+    remove: async (id: string) => void stored.delete(id),
+  };
+  const token = await startSession(
+    store,
+    { id: "s1", userId: "user-1" },
+    ttlSeconds,
+  );
+  return { store, stored, token };
+}
+
+const later = (ms: number) => setSystemTime(new Date(Date.now() + ms));
+
+test.each([
+  [undefined, 2_592_000],
+  [60, 60],
+])(
+  "a refresh with duration %p gives a new token and a new period of %p seconds",
+  async (ttl, seconds) => {
+    const { store, stored, token } = await startedSession(ttl);
+    later(30_000);
+    const refreshed = await refreshSession(store, token, ttl);
+    const expiresAt = new Date(Date.now() + seconds * 1000);
+    setSystemTime();
+
+    expect(refreshed).toMatchObject({ id: "s1", userId: "user-1" });
+    expect(refreshed!.refreshToken).not.toBe(token);
+    expect(stored.get("s1")!.expiresAt).toEqual(expiresAt);
+    expect(JSON.stringify([...stored])).not.toContain(refreshed!.refreshToken);
+  },
+);
+
+test.each([
+  [10_000, true],
+  [10_001, false],
+])(
+  "the previous token used %p ms after the refresh is refused; Session continues: %p",
+  async (ms, continues) => {
+    const { store, stored, token } = await startedSession();
+    setSystemTime(new Date("2027-01-01T00:00:00Z"));
+    await store.replace(
+      { ...stored.get("s1")!, expiresAt: new Date("2027-02-01T00:00:00Z") },
+      stored.get("s1")!.refreshTokenHash,
+    );
+    const { refreshToken } = (await refreshSession(store, token))!;
+    later(ms);
+
+    expect(await refreshSession(store, token)).toBeUndefined();
+    expect(!!(await refreshSession(store, refreshToken))).toBe(continues);
+    setSystemTime();
+  },
+);
+
+test("of two refreshes at once with the same token, exactly one succeeds", async () => {
+  const { store, stored, token } = await startedSession();
+  const results = await Promise.all([
+    refreshSession(store, token),
+    refreshSession(store, token),
+  ]);
+  expect(results.filter(Boolean)).toHaveLength(1);
+  expect(stored.size).toBe(1);
+});
+
+test("an unknown or expired refresh token is refused", async () => {
+  const { store, token } = await startedSession(60);
+  expect(await refreshSession(store, "unknown")).toBeUndefined();
+  later(60_000);
+  expect(await refreshSession(store, token)).toBeUndefined();
+  setSystemTime();
 });

@@ -13,8 +13,9 @@ export function appRoutes(
   users: UserRepository,
   sessions: SessionStore,
   issue: IssueToken,
+  refreshTtlSeconds?: number,
 ): Route[] {
-  return userRoutes(users, sessions, issue);
+  return userRoutes(users, sessions, issue, refreshTtlSeconds);
 }
 
 export const contract = toOpenApi(
