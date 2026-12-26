@@ -44,5 +44,9 @@ export function inMemorySessionStore(sessions: Session[] = []): SessionStore {
       const i = sessions.findIndex((s) => s.id === id);
       if (i >= 0) sessions.splice(i, 1);
     },
+    async removeAll(userId) {
+      for (let i = sessions.length - 1; i >= 0; i--)
+        if (sessions[i]!.userId === userId) sessions.splice(i, 1);
+    },
   };
 }

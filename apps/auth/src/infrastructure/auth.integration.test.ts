@@ -264,6 +264,54 @@ test("a soft-deleted user's token answers 401", async () => {
   await expectRefused(refreshToken);
 });
 
+const end = (path: string, accessToken?: string) =>
+  fetch(new URL(path, server.url), {
+    method: "POST",
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+  });
+
+async function expectEnded(path: string, accessToken: string) {
+  const res = await end(path, accessToken);
+  expect(res.status).toBe(200);
+  expect(await checkContract(res, "POST", path)).toMatchObject({ data: null });
+}
+
+test("logout ends the Session of this device only, also when repeated", async () => {
+  const { id, email, accessToken, refreshToken } = await newSession();
+  const second = await logIn(email);
+  await expectEnded("/auth/logout", accessToken);
+  await expectEnded("/auth/logout", accessToken);
+  expect(await sessionsOf(id)).toHaveLength(1);
+  await expectRefused(refreshToken);
+  await refresh(second.refreshToken);
+});
+
+test("terminate ends every Session of this user, and of no other", async () => {
+  const { id, email, accessToken, refreshToken } = await newSession();
+  const second = await logIn(email);
+  const other = await newSession();
+  await expectEnded("/auth/terminate", accessToken);
+  expect(await sessionsOf(id)).toHaveLength(0);
+  await expectRefused(refreshToken);
+  await expectRefused(second.refreshToken);
+  await refresh(other.refreshToken);
+});
+
+test.each(["/auth/logout", "/auth/terminate"])(
+  "%s without a valid access token answers 401 and ends nothing",
+  async (path) => {
+    const { id } = await newSession();
+    for (const token of [undefined, "not a token"]) {
+      const res = await end(path, token);
+      expect(res.status).toBe(401);
+      expect(await checkContract(res, "POST", path)).toMatchObject({
+        error: { code: "UNAUTHENTICATED" },
+      });
+    }
+    expect(await sessionsOf(id)).toHaveLength(1);
+  },
+);
+
 test("both token durations follow their environment variables", async () => {
   const { email } = await register();
   const child = Bun.spawn(

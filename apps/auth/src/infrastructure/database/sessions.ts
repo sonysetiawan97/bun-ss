@@ -25,5 +25,8 @@ export function sessionStore(sql: Bun.SQL): SessionStore {
     async remove(id) {
       await sql`DELETE FROM sessions WHERE id = ${id}`;
     },
+    async removeAll(userId) {
+      await sql`DELETE FROM sessions WHERE user_id = ${userId}`;
+    },
   };
 }

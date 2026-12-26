@@ -83,6 +83,7 @@ export interface SessionStore {
    */
   replace(session: Session, expectedHash: string): Promise<boolean>;
   remove(id: string): Promise<void>;
+  removeAll(userId: string): Promise<void>;
 }
 
 // A refresh token is random, so a plain hash is enough: there is nothing to guess.

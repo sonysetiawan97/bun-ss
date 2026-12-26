@@ -2,8 +2,10 @@ import type { IssueToken, SessionStore } from "@ss/auth";
 import { HttpError, route, type Route } from "@ss/http";
 import { z } from "zod";
 import { login } from "../../application/login";
+import { logout } from "../../application/logout";
 import { refresh } from "../../application/refresh";
 import { register } from "../../application/register";
+import { terminate } from "../../application/terminate";
 import type { UserRepository } from "../../application/user-repository";
 import {
   EmailTakenError,
@@ -11,6 +13,7 @@ import {
   InvalidRefreshTokenError,
   roles,
 } from "../../domain/user";
+import { getActor } from "../auth";
 
 /** What a new user must give, also to the script that makes an admin. */
 export const newUser = z.object({
@@ -96,6 +99,22 @@ export function userRoutes(
           body.refreshToken,
           refreshTtlSeconds,
         ).catch(unauthenticated),
+    }),
+    route({
+      method: "POST",
+      path: "/auth/logout",
+      access: "authenticated",
+      response: z.null(),
+      handler: ({ request }) =>
+        logout(sessions, getActor(request)!).then(() => null),
+    }),
+    route({
+      method: "POST",
+      path: "/auth/terminate",
+      access: "authenticated",
+      response: z.null(),
+      handler: ({ request }) =>
+        terminate(sessions, getActor(request)!).then(() => null),
     }),
   ];
 }

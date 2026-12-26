@@ -138,6 +138,7 @@ test("a new Session stores only the hash of its refresh token, for 30 days", asy
     findByTokenHash: async () => undefined,
     replace: async () => false,
     remove: async () => {},
+    removeAll: async () => {},
   };
   setSystemTime(new Date("2027-01-01T00:00:00Z"));
   const first = await startSession(store, { id: "s1", userId: "user-1" });
@@ -176,6 +177,7 @@ async function startedSession(ttlSeconds?: number) {
       return true;
     },
     remove: async (id: string) => void stored.delete(id),
+    removeAll: async () => {},
   };
   const token = await startSession(
     store,
