@@ -376,3 +376,149 @@ test("Update of an unknown product answers 404", async () => {
     error: { code: "NOT_FOUND" },
   });
 });
+
+const remove = async (
+  method: "DELETE" | "POST",
+  path: "" | "/restore" | "/permanent",
+  id: string,
+  role = "admin",
+) => {
+  const res = await fetch(new URL(`/products/${id}${path}`, server.url), {
+    method,
+    headers: { Authorization: `Bearer ${await signToken(role)}` },
+  });
+  return {
+    status: res.status,
+    body: await checkContract(res, method, `/products/{id}${path}`),
+  };
+};
+const softDelete = (id: string, role = "user") =>
+  remove("DELETE", "", id, role);
+const restore = (id: string, role?: string) =>
+  remove("POST", "/restore", id, role);
+const hardDelete = (id: string, role?: string) =>
+  remove("DELETE", "/permanent", id, role);
+
+const notFound = { status: 404, body: { error: { code: "NOT_FOUND" } } };
+const conflict = { status: 409, body: { error: { code: "CONFLICT" } } };
+
+test("Soft Delete hides the product, and keeps its sku taken", async () => {
+  const { data: added } = await addStored();
+  const bySku = `filter[sku][eq]=${added.sku}`;
+
+  const res = await softDelete(added.id);
+  expect(res).toMatchObject({
+    status: 200,
+    body: {
+      data: { ...added, deletedAt: expect.any(String), deletedBy: userId },
+    },
+  });
+
+  expect((await listed(bySku)).data).toEqual([]);
+  expect((await read(added.id)).status).toBe(404);
+  expect((await patch(added.id, { name: "Teh" })).status).toBe(404);
+  expect(await softDelete(added.id)).toMatchObject(notFound);
+  expect((await add(newInput({ sku: added.sku }))).status).toBe(409);
+});
+
+test.each(["true", "1"])(
+  "List with deleted=%s gives only soft-deleted products to an admin",
+  async (deleted) => {
+    const { data: gone } = await addStored();
+    const { data: kept } = await addStored();
+    await softDelete(gone.id);
+    const skus = `filter[sku][in]=${gone.sku},${kept.sku}`;
+    const query = `${skus}&deleted=${deleted}`;
+
+    const res = await fetch(new URL(`/products?${query}`, server.url), {
+      headers: { Authorization: `Bearer ${await signToken("admin")}` },
+    });
+    expect(res.status).toBe(200);
+    expect(await checkContract(res, "GET", "/products")).toMatchObject({
+      data: [{ id: gone.id }],
+      meta: { pagination: { total: 1 } },
+    });
+
+    const refused = await list(query);
+    expect(refused.status).toBe(403);
+    expect(await checkContract(refused, "GET", "/products")).toMatchObject({
+      error: { code: "FORBIDDEN" },
+    });
+  },
+);
+
+test.each(["false", "0"])(
+  "List with deleted=%s gives the products that are not deleted",
+  async (deleted) => {
+    const { data: gone } = await addStored();
+    const { data: kept } = await addStored();
+    await softDelete(gone.id);
+    const found = await listed(
+      `filter[sku][in]=${gone.sku},${kept.sku}&deleted=${deleted}`,
+    );
+    expect(found.data).toEqual([kept] as never);
+  },
+);
+
+test.each(["deleted=yes", "deleted=TRUE", "deleted=1&deleted=1"])(
+  "List rejects %s",
+  async (query) => {
+    const res = await list(`${query}&limit=0`);
+    expect(res.status).toBe(400);
+    const body = (await checkContract(res, "GET", "/products")) as {
+      error: { code: string; details: { field: string }[] };
+    };
+    expect(body.error.code).toBe("INVALID_QUERY");
+    expect(body.error.details.map((d) => d.field).sort()).toEqual([
+      "deleted",
+      "limit",
+    ]);
+  },
+);
+
+test("Restore clears the deletion, and the product is readable again", async () => {
+  const { data: added } = await addStored();
+  await softDelete(added.id);
+
+  expect(await restore(added.id)).toMatchObject({
+    status: 200,
+    body: { data: added },
+  });
+  const found = await read(added.id);
+  expect(found.status).toBe(200);
+  expect(await found.json()).toMatchObject({ data: added });
+});
+
+test("Hard Delete removes the row and answers with its id", async () => {
+  const { data: added } = await addStored();
+  await softDelete(added.id);
+
+  expect(await hardDelete(added.id)).toEqual({
+    status: 200,
+    body: { data: { id: added.id }, meta },
+  });
+  expect(await restore(added.id)).toMatchObject(notFound);
+  expect((await add(newInput({ sku: added.sku }))).status).toBe(201);
+});
+
+test.each([restore, hardDelete])(
+  "%p answers 409 on a product that is not soft-deleted, and 404 on an unknown one",
+  async (operation) => {
+    const { data: added } = await addStored();
+    expect(await operation(added.id)).toMatchObject(conflict);
+    expect(await operation(Bun.randomUUIDv7())).toMatchObject(notFound);
+    expect((await read(added.id)).status).toBe(200);
+  },
+);
+
+test.each([restore, hardDelete])(
+  "%p answers 403 to a user",
+  async (operation) => {
+    const { data: added } = await addStored();
+    await softDelete(added.id);
+    expect(await operation(added.id, "user")).toMatchObject({
+      status: 403,
+      body: { error: { code: "FORBIDDEN" } },
+    });
+  },
+);

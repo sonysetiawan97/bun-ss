@@ -1,13 +1,15 @@
 import { checkPrivilege, type Actor } from "@ss/auth";
-import type { ListQuery } from "@ss/query";
 import { privilegesByRole } from "../../domain/privileges";
-import type { ProductRepository } from "./product-repository";
+import type { ProductListQuery, ProductRepository } from "./product-repository";
 
 export async function list(
   products: ProductRepository,
   actor: Actor,
-  query: ListQuery,
+  query: ProductListQuery,
 ) {
   checkPrivilege(privilegesByRole, actor.role, "products:list");
+  // Who may Restore a product may see the soft-deleted ones.
+  if (query.deleted)
+    checkPrivilege(privilegesByRole, actor.role, "products:restore");
   return products.list(query);
 }

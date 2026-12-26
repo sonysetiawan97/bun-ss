@@ -60,13 +60,27 @@ export function productRepository(sql: Bun.SQL): ProductRepository {
     },
     async list(query) {
       const { where, text, params } = toSql(productFields, query);
-      const from = `FROM products WHERE deleted_at IS NULL AND ${where.text}`;
+      const deleted = query.deleted ? "IS NOT NULL" : "IS NULL";
+      const from = `FROM products WHERE deleted_at ${deleted} AND ${where.text}`;
       const rows: Row[] = await sql.unsafe(`SELECT * ${from} ${text}`, params);
       const [{ count }] = await sql.unsafe(
         `SELECT count(*) ${from}`,
         where.params,
       );
       return { products: rows.map(toProduct), total: Number(count) };
+    },
+    async restore(id) {
+      const [row] = await sql<Row[]>`
+        UPDATE products SET deleted_at = NULL, deleted_by = NULL
+        WHERE id = ${id} AND deleted_at IS NOT NULL
+        RETURNING *`;
+      return row && toProduct(row);
+    },
+    async hardDelete(id) {
+      const rows = await sql`
+        DELETE FROM products WHERE id = ${id} AND deleted_at IS NOT NULL
+        RETURNING id`;
+      return rows.length > 0;
     },
   };
 }

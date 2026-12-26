@@ -23,14 +23,24 @@ export function inMemoryProductRepository(): ProductRepository {
     },
     read: async (id) => products.get(id),
     // shortcut: ignores `filters` and `sort`, and gives all, newest first; apply them here when a use case depends on them.
-    async list({ page, limit }) {
+    async list({ page, limit, deleted = false }) {
       const kept = [...products.values()]
-        .filter(({ deletedAt }) => !deletedAt)
+        .filter(({ deletedAt }) => !!deletedAt === deleted)
         .reverse();
       return {
         products: kept.slice((page - 1) * limit, page * limit),
         total: kept.length,
       };
+    },
+    async restore(id) {
+      const stored = products.get(id);
+      if (!stored?.deletedAt) return;
+      const product = { ...stored, deletedAt: null, deletedBy: null };
+      products.set(id, product);
+      return product;
+    },
+    async hardDelete(id) {
+      return !!products.get(id)?.deletedAt && products.delete(id);
     },
   };
 }

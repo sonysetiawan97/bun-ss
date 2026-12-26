@@ -28,3 +28,9 @@ export class ProductNotFoundError extends Error {
     super("Product not found");
   }
 }
+
+export class ProductNotDeletedError extends Error {
+  constructor() {
+    super("The product is not soft-deleted");
+  }
+}
