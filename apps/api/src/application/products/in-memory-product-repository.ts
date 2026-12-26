@@ -4,11 +4,22 @@ import type { ProductRepository } from "./product-repository";
 /** For tests that need no database. */
 export function inMemoryProductRepository(): ProductRepository {
   const products = new Map<string, Product>();
+  const checkSku = (sku: string | undefined, id: string) => {
+    if ([...products.values()].some((p) => p.sku === sku && p.id !== id))
+      throw new SkuTakenError();
+  };
   return {
     async add(product) {
-      if ([...products.values()].some(({ sku }) => sku === product.sku))
-        throw new SkuTakenError();
+      checkSku(product.sku, product.id);
       products.set(product.id, product);
+    },
+    async update(id, changes) {
+      const stored = products.get(id);
+      if (!stored || stored.deletedAt) return;
+      checkSku(changes.sku, id);
+      const product = { ...stored, ...changes };
+      products.set(id, product);
+      return product;
     },
     read: async (id) => products.get(id),
     // shortcut: ignores `filters` and `sort`, and gives all, newest first; apply them here when a use case depends on them.

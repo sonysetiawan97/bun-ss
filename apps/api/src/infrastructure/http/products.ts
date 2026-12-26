@@ -5,6 +5,7 @@ import { add } from "../../application/products/add";
 import { list } from "../../application/products/list";
 import type { ProductRepository } from "../../application/products/product-repository";
 import { read } from "../../application/products/read";
+import { update } from "../../application/products/update";
 import {
   ProductNotFoundError,
   productStatuses,
@@ -26,6 +27,9 @@ const newProduct = z.object({
   price: z.int().min(0),
   status: status.optional(),
 });
+
+// Strict, so that a field that cannot change is refused and not silently dropped.
+const productChanges = z.strictObject(newProduct.partial().shape);
 
 const product = z.object({
   id: z.uuid(),
@@ -116,6 +120,20 @@ export function productRoutes(products: ProductRepository): Route[] {
       errors: ["NOT_FOUND"],
       handler: ({ params, request }) =>
         read(products, getActor(request)!, params.id).then(toResponse, refused),
+    }),
+    route({
+      method: "PATCH",
+      path: "/products/:id",
+      access: "products:update",
+      params: z.object({ id: z.uuid() }),
+      body: productChanges,
+      response: product,
+      errors: ["NOT_FOUND", "CONFLICT"],
+      handler: ({ params, body, request }) =>
+        update(products, getActor(request)!, params.id, body).then(
+          toResponse,
+          refused,
+        ),
     }),
   ];
 }

@@ -292,3 +292,87 @@ test("List reports several wrong parameters together", async () => {
     "limit",
   ]);
 });
+
+const patch = (id: string, body: object, auth = headers) =>
+  fetch(new URL(`/products/${id}`, server.url), {
+    method: "PATCH",
+    headers: auth,
+    body: JSON.stringify(body),
+  });
+const addStored = async (fields: object = {}) =>
+  (await (await add(newInput(fields))).json()) as Stored;
+
+test("Update changes the sent fields and the update Audit Fields only", async () => {
+  const { data: added } = await addStored();
+  const actor = crypto.randomUUID();
+  // Audit Fields hold milliseconds, so this keeps the times apart.
+  await Bun.sleep(2);
+
+  const res = await patch(
+    added.id,
+    { price: 30000, status: "sold" },
+    { Authorization: `Bearer ${await signToken("user", "1m", actor)}` },
+  );
+  expect(res.status).toBe(200);
+  const updated = (await checkContract(
+    res,
+    "PATCH",
+    "/products/{id}",
+  )) as Stored;
+  expect(updated).toEqual({
+    data: {
+      ...added,
+      price: 30000,
+      status: "sold",
+      updatedAt: expect.any(String),
+      updatedBy: actor,
+    },
+    meta,
+  });
+  expect(Date.parse(updated.data.updatedAt as string)).toBeGreaterThan(
+    Date.parse(added.createdAt),
+  );
+  expect(await (await read(added.id)).json()).toMatchObject({
+    data: updated.data,
+  });
+});
+
+test("Update takes the product's own sku, but answers 409 to another's", async () => {
+  const { data: taken } = await addStored();
+  const { data: added } = await addStored();
+  expect((await patch(added.id, { sku: added.sku })).status).toBe(200);
+
+  const res = await patch(added.id, { sku: taken.sku, name: "Teh" });
+  expect(res.status).toBe(409);
+  expect(await checkContract(res, "PATCH", "/products/{id}")).toMatchObject({
+    error: { code: "CONFLICT" },
+  });
+  expect(await (await read(added.id)).json()).toMatchObject({
+    data: { sku: added.sku, name: added.name },
+  });
+});
+
+test.each([
+  [{ sku: "" }, "sku"],
+  [{ name: null }, "name"],
+  [{ price: -1 }, "price"],
+  [{ status: "gone" }, "status"],
+  [{ createdBy: crypto.randomUUID() }, "body"],
+  [{ nope: 1 }, "body"],
+])("Update rejects %j and changes nothing", async (fields, field) => {
+  const { data: added } = await addStored();
+  const res = await patch(added.id, { name: "Teh", ...fields });
+  expect(res.status).toBe(400);
+  expect(await checkContract(res, "PATCH", "/products/{id}")).toMatchObject({
+    error: { code: "VALIDATION_ERROR", details: [{ field }] },
+  });
+  expect(await (await read(added.id)).json()).toMatchObject({ data: added });
+});
+
+test("Update of an unknown product answers 404", async () => {
+  const res = await patch(Bun.randomUUIDv7(), { name: "Teh" });
+  expect(res.status).toBe(404);
+  expect(await checkContract(res, "PATCH", "/products/{id}")).toMatchObject({
+    error: { code: "NOT_FOUND" },
+  });
+});

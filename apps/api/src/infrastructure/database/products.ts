@@ -15,6 +15,16 @@ const toProduct = (row: Row): Product => ({
   price: Number(row.price),
 });
 
+/** Runs a write. The `id` never collides, so a unique violation means the `sku` is taken. */
+async function uniqueSku<T>(write: PromiseLike<T>): Promise<T> {
+  try {
+    return await write;
+  } catch (error) {
+    if ((error as { errno?: unknown }).errno !== "23505") throw error;
+    throw new SkuTakenError();
+  }
+}
+
 /** What List knows about a product. */
 export const productFields: Fields = {
   sku: { type: "string", column: "sku", sort: true, filter: true },
@@ -35,13 +45,14 @@ export const productFields: Fields = {
 export function productRepository(sql: Bun.SQL): ProductRepository {
   return {
     async add(product) {
-      try {
-        await sql`INSERT INTO products ${sql(product)}`;
-      } catch (error) {
-        // A unique violation. The `id` is new, so only the `sku` can be taken.
-        if ((error as { errno?: unknown }).errno !== "23505") throw error;
-        throw new SkuTakenError();
-      }
+      await uniqueSku(sql`INSERT INTO products ${sql(product)}`);
+    },
+    async update(id, changes) {
+      const [row] = await uniqueSku<Row[]>(sql`
+        UPDATE products SET ${sql(changes)}
+        WHERE id = ${id} AND deleted_at IS NULL
+        RETURNING *`);
+      return row && toProduct(row);
     },
     async read(id) {
       const [row] = await sql<Row[]>`SELECT * FROM products WHERE id = ${id}`;
