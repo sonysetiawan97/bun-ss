@@ -1,12 +1,26 @@
 {
   "name": "bun-ss",
+  "version": "0.0.1",
   "description": "Bun HTTP API boilerplate with clean architecture, used as a skeleton for new projects",
-  "module": "index.ts",
   "type": "module",
   "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "start": "bun index.ts",
-    "test": "bun test",
+    "start": "bun run --cwd apps/api start",
+    "start:auth": "bun run --cwd apps/auth start",
+    "add-admin": "bun run --cwd apps/auth add-admin",
+    "openapi": "bun run --cwd apps/api openapi && bun run --cwd apps/auth openapi",
+    "db:migrate": "bun run --cwd apps/api db:migrate",
+    "db:migrate:auth": "bun run --cwd apps/auth db:migrate",
+    "db:rollback": "bun run --cwd apps/api db:rollback",
+    "db:rollback:auth": "bun run --cwd apps/auth db:rollback",
+    "db:status": "bun run --cwd apps/api db:status",
+    "db:status:auth": "bun run --cwd apps/auth db:status",
+    "test": "bun test --coverage --path-ignore-patterns='**/*.integration.test.ts'",
+    "test:integration": "export DATABASE_URL='postgres://postgres:postgres@localhost:54329/api_test?sslmode=disable' AUTH_DATABASE_URL='postgres://postgres:postgres@localhost:54329/auth_test?sslmode=disable'; docker compose up -d --wait && bun run --cwd apps/api dbmate --no-dump-schema drop && bun run db:migrate && (export DATABASE_URL=\"$AUTH_DATABASE_URL\"; bun run --cwd apps/auth dbmate --no-dump-schema drop && bun run db:migrate:auth) && bun test .integration.test",
     "typecheck": "bun check"
   },
   "devDependencies": {

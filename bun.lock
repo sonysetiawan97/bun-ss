@@ -11,8 +11,81 @@
         "typescript": "^7",
       },
     },
+    "apps/api": {
+      "name": "api",
+      "version": "0.0.1",
+      "dependencies": {
+        "@ss/auth": "workspace:*",
+        "@ss/http": "workspace:*",
+        "@ss/logger": "workspace:*",
+        "@ss/query": "workspace:*",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "dbmate": "2.39.0",
+        "jose": "6.3.1",
+      },
+    },
+    "apps/auth": {
+      "name": "auth",
+      "version": "0.0.1",
+      "dependencies": {
+        "@ss/auth": "workspace:*",
+        "@ss/http": "workspace:*",
+        "@ss/logger": "workspace:*",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "dbmate": "2.39.0",
+        "jose": "6.3.1",
+      },
+    },
+    "packages/auth": {
+      "name": "@ss/auth",
+      "version": "0.0.1",
+      "dependencies": {
+        "jose": "6.3.1",
+      },
+    },
+    "packages/http": {
+      "name": "@ss/http",
+      "version": "0.0.1",
+      "devDependencies": {
+        "zod": "4.6.7",
+      },
+    },
+    "packages/logger": {
+      "name": "@ss/logger",
+      "version": "0.0.1",
+    },
+    "packages/query": {
+      "name": "@ss/query",
+      "version": "0.0.1",
+    },
   },
   "packages": {
+    "@dbmate/darwin-arm64": ["@dbmate/darwin-arm64@2.39.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-+XFR3jqGCzFHbbS3xGhFkXmQC+TdVomZXRj/HjFX//NFi5y3VzdUqQrA5IoULW6/BRDP84kcUDgsMw2BKUjjaQ=="],
+
+    "@dbmate/darwin-x64": ["@dbmate/darwin-x64@2.39.0", "", { "os": "darwin", "cpu": "x64" }, "sha512-WyS/fZ670qGqhNzR2MfWZ1+RRKTvuRYY/TbQBSkqvpZMh9ei5ItYDEsZs3XlSCWcx0KSWt/r6xfpVBlA9su3BA=="],
+
+    "@dbmate/linux-arm": ["@dbmate/linux-arm@2.39.0", "", { "os": "linux", "cpu": "arm" }, "sha512-hCAzgU6F3BMUj82QAsfYimI9FVREpe7LIXVjzeQia9sJxeLBTLpO4ZHZ8IObywSwN+3YMwbktPpJtEnD+lpQMQ=="],
+
+    "@dbmate/linux-arm64": ["@dbmate/linux-arm64@2.39.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-Fk4mnvIsCAtcHYaUE2Zxcpcp2sDyEEV2eNhnln/PMNR5Xw2XIbVUpQHj6u88RMF3iMhjpj93RSHJIXRcquAzsQ=="],
+
+    "@dbmate/linux-ia32": ["@dbmate/linux-ia32@2.39.0", "", { "os": "linux", "cpu": "ia32" }, "sha512-VrUGZijuwkffmpWt58w9EJzfeKIuYfGbkEflgKQWJsWp+JC3aJc+318ll67zen1aTZoUYPup7ZqaeZuf8buNHQ=="],
+
+    "@dbmate/linux-x64": ["@dbmate/linux-x64@2.39.0", "", { "os": "linux", "cpu": "x64" }, "sha512-XcoMtU2UnWvKxxe6MQX49fzUsueKNU4pirUZt3ZdGALdm8mTnOJ8jzYRqWQO8zZ/Sks82BpY2NPGQBCItcMa2w=="],
+
+    "@dbmate/win32-x64": ["@dbmate/win32-x64@2.39.0", "", { "os": "win32", "cpu": "x64" }, "sha512-mKggJ09K7Kp2YrvsIi2fdJvAIw2LvQdtFJ71+7rnfNmxUHVrGEjmjhWusokkkl7Kq1Bw0ruquCLOzNRkGZZuPA=="],
+
+    "@ss/auth": ["@ss/auth@workspace:packages/auth"],
+
+    "@ss/http": ["@ss/http@workspace:packages/http"],
+
+    "@ss/logger": ["@ss/logger@workspace:packages/logger"],
+
+    "@ss/query": ["@ss/query@workspace:packages/query"],
+
     "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 
     "@types/node": ["@types/node@26.6.12", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
@@ -59,10 +132,20 @@
 
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.1.2", "", { "os": "win32", "cpu": "x64" }, "sha512-SNVdGaIOq1Ju3DwgbFp6ZgO3mLjR2Glav8VZkTVcfl3yrVVnU5XXKHLHzSNuuQzh/eB72A/+ekqeJ3vr8ofvgQ=="],
 
+    "api": ["api@workspace:apps/api"],
+
+    "auth": ["auth@workspace:apps/auth"],
+
     "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
+
+    "dbmate": ["dbmate@2.39.0", "", { "optionalDependencies": { "@dbmate/darwin-arm64": "2.39.0", "@dbmate/darwin-x64": "2.39.0", "@dbmate/linux-arm": "2.39.0", "@dbmate/linux-arm64": "2.39.0", "@dbmate/linux-ia32": "2.39.0", "@dbmate/linux-x64": "2.39.0", "@dbmate/win32-x64": "2.39.0" }, "bin": { "dbmate": "dist/cli.js" } }, "sha512-eijLWUF4TWxxaqccI99WiyGOZBgxhh7z6RsslIXFezwtlT+YnxzKKQ0RAxsQ73erVpenJ0mjM3GyjBmK+kCMIA=="],
+
+    "jose": ["jose@6.3.1", "", {}, "sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg=="],
 
     "typescript": ["typescript@7.1.2", "", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "7.1.2", "@typescript/typescript-android-arm64": "7.1.2", "@typescript/typescript-darwin-arm64": "7.1.2", "@typescript/typescript-darwin-x64": "7.1.2", "@typescript/typescript-freebsd-arm64": "7.1.2", "@typescript/typescript-freebsd-x64": "7.1.2", "@typescript/typescript-linux-arm": "7.1.2", "@typescript/typescript-linux-arm64": "7.1.2", "@typescript/typescript-linux-loong64": "7.1.2", "@typescript/typescript-linux-mips64el": "7.1.2", "@typescript/typescript-linux-ppc64": "7.1.2", "@typescript/typescript-linux-riscv64": "7.1.2", "@typescript/typescript-linux-s390x": "7.1.2", "@typescript/typescript-linux-x64": "7.1.2", "@typescript/typescript-netbsd-arm64": "7.1.2", "@typescript/typescript-netbsd-x64": "7.1.2", "@typescript/typescript-openbsd-arm64": "7.1.2", "@typescript/typescript-openbsd-x64": "7.1.2", "@typescript/typescript-sunos-x64": "7.1.2", "@typescript/typescript-win32-arm64": "7.1.2", "@typescript/typescript-win32-x64": "7.1.2" }, "bin": { "tsc": "bin/tsc" } }, "sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog=="],
 
     "undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
+
+    "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
   }
 }

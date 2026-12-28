@@ -9,6 +9,7 @@ package.json                  workspaces: ["apps/*", "packages/*"]
 bunfig.toml                   test and coverage settings
 compose.yaml                  PostgreSQL for integration tests
 tsconfig.json                 shared by every package
+tsconfig.build.json           builds the JavaScript of a packed Library
 GLOSSARY.md
 docs/
 apps/
@@ -57,6 +58,8 @@ src/
   application/
     register.ts  login.ts  refresh.ts  logout.ts  terminate.ts
     user-repository.ts        interface only
+    session-repository.ts     interface only: the storage of @ss/auth, plus Terminate
+    dependencies.ts           what the use cases work with
 ```
 
 ## Library entries
@@ -71,7 +74,7 @@ src/
 | `@ss/query/sql` | SQL text and parameters for PostgreSQL | every runtime |
 | `@ss/auth` | access tokens, refresh tokens, Session storage interface, Privilege check | every runtime |
 
-Each entry is a file in the package's `src/`, listed under `exports` in its `package.json`.
+Each entry is a file in the package's `src/`, listed under `exports` in its `package.json`: the source for Bun, and the JavaScript in `dist/` for every other runtime. `bun pm pack` builds `dist/`; git ignores it.
 
 ## Dependency direction
 
@@ -79,6 +82,7 @@ Each entry is a file in the package's `src/`, listed under `exports` in its `pac
 infrastructure  →  application  →  domain
 ```
 
+- Applications are named without a scope (`api`, `auth`); only Libraries use `@ss/`, so the two can never clash.
 - A Library never imports another Library or anything from `apps/`.
 - `apps/api` and `apps/auth` never import each other and never share a database.
 - `domain` imports nothing from the other layers.

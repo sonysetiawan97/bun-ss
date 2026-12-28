@@ -1,0 +1,25 @@
+{
+  "name": "auth",
+  "version": "0.0.1",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "bun index.ts",
+    "add-admin": "bun scripts/add-admin.ts",
+    "openapi": "bun scripts/generate-openapi.ts && bun fmt openapi.json",
+    "db:migrate": "dbmate --no-dump-schema up",
+    "db:rollback": "dbmate --no-dump-schema rollback",
+    "db:status": "dbmate status"
+  },
+  "dependencies": {
+    "@ss/auth": "workspace:*",
+    "@ss/http": "workspace:*",
+    "@ss/logger": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "dbmate": "2.39.0",
+    "jose": "6.3.1"
+  }
+}

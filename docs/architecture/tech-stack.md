@@ -49,7 +49,7 @@ Each application reads its own.
 | `JWT_PUBLIC_KEY` | in every service | - | verifies access tokens; PEM (SPKI); not secret |
 | `ACCESS_TOKEN_TTL_SECONDS` | no, `apps/auth` only | `900` | access token duration |
 | `REFRESH_TOKEN_TTL_SECONDS` | no, `apps/auth` only | `2592000` | refresh token duration |
-| `LOG_DIR` | no | `logs` | where log files are written |
+| `LOG_DIR` | no | `logs` | where log files are written, from the application folder |
 | `PORT` | no | `3000` for `api`, `3001` for `auth` | |
 | `NODE_ENV` | no | - | `production` turns off `/docs` and `/openapi.json` |
 
