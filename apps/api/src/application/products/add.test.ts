@@ -1,6 +1,6 @@
 import { ForbiddenError } from "@ss/auth";
 import { expect, test } from "bun:test";
-import { SkuTakenError } from "../../domain/product";
+import { InvalidProductError, SkuTakenError } from "../../domain/product";
 import { add } from "./add";
 import { inMemoryProductRepository } from "./in-memory-product-repository";
 
@@ -37,6 +37,15 @@ test("refuses a taken sku, and respects letter case", async () => {
   await add(products, actor, input);
   await add(products, actor, { ...input, sku: "ABC" });
   await expect(add(products, actor, input)).rejects.toThrow(SkuTakenError);
+});
+
+test("refuses a product that breaks a rule, and stores nothing", async () => {
+  const products = inMemoryProductRepository();
+  await expect(add(products, actor, { ...input, price: -1 })).rejects.toThrow(
+    InvalidProductError,
+  );
+  // The sku is still free.
+  await add(products, actor, input);
 });
 
 test("refuses a Role without the Privilege", async () => {

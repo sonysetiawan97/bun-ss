@@ -1,6 +1,10 @@
 import { checkPrivilege, type Actor } from "@ss/auth";
 import { privilegesByRole } from "../../domain/privileges";
-import type { Product, ProductStatus } from "../../domain/product";
+import {
+  checkProduct,
+  type Product,
+  type ProductStatus,
+} from "../../domain/product";
 import type { ProductRepository } from "./product-repository";
 
 export interface NewProduct {
@@ -16,6 +20,7 @@ export async function add(
   { sku, name, price, status = "draft" }: NewProduct,
 ): Promise<Product> {
   checkPrivilege(privilegesByRole, actor.role, "products:add");
+  checkProduct({ sku, name, price });
   const now = new Date();
   const product: Product = {
     id: Bun.randomUUIDv7(),

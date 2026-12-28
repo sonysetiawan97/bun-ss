@@ -33,7 +33,7 @@ export const productFields: Fields = {
   status: {
     type: "enum",
     column: "status",
-    values: productStatuses,
+    allowed: productStatuses,
     sort: true,
     filter: true,
   },

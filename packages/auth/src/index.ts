@@ -83,7 +83,6 @@ export interface SessionStore {
    */
   replace(session: Session, expectedHash: string): Promise<boolean>;
   remove(id: string): Promise<void>;
-  removeAll(userId: string): Promise<void>;
 }
 
 // A refresh token is random, so a plain hash is enough: there is nothing to guess.
@@ -100,6 +99,9 @@ async function hashToken(token: string) {
 const newToken = () =>
   base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
 
+/** 30 days. */
+const defaultSessionTtlSeconds = 2_592_000;
+
 /**
  * Stores a new Session, 30 days long by default, and gives its refresh token.
  * It also clears the user's expired Sessions.
@@ -107,7 +109,7 @@ const newToken = () =>
 export async function startSession(
   sessions: SessionStore,
   { id, userId }: { id: string; userId: string },
-  ttlSeconds = 2_592_000,
+  ttlSeconds = defaultSessionTtlSeconds,
 ): Promise<string> {
   const token = newToken();
   const now = new Date();
@@ -130,11 +132,14 @@ const reuseWindowMs = 10_000;
  * Exchanges a refresh token: its Session gets a new token and a new period, 30 days long by default.
  * Gives `undefined` for a token that is refused. Reuse of the previous token after 10 seconds
  * also removes the Session.
+ * `beforeExchange` runs for an accepted token before anything is stored. Work that can fail goes
+ * there: when it throws, the client's token stays usable.
  */
 export async function refreshSession(
   sessions: SessionStore,
   token: string,
-  ttlSeconds = 2_592_000,
+  ttlSeconds = defaultSessionTtlSeconds,
+  beforeExchange?: (session: { id: string; userId: string }) => Promise<void>,
 ): Promise<{ id: string; userId: string; refreshToken: string } | undefined> {
   const hash = await hashToken(token);
   const session = await sessions.findByTokenHash(hash);
@@ -146,6 +151,7 @@ export async function refreshSession(
       await sessions.remove(session.id);
     return;
   }
+  await beforeExchange?.({ id: session.id, userId: session.userId });
   const refreshToken = newToken();
   const replaced = await sessions.replace(
     {

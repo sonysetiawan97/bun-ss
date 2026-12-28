@@ -1,18 +1,15 @@
-import { startSession, type IssueToken, type SessionStore } from "@ss/auth";
-import { InvalidCredentialsError } from "../domain/user";
-import type { UserRepository } from "./user-repository";
+import { startSession } from "@ss/auth";
+import { InvalidCredentialsError, normalizeEmail } from "../domain/user";
+import type { Dependencies } from "./dependencies";
 
 // Checked for an unknown email, so that it takes as long as a wrong password.
 const noUserHash = Bun.password.hash("no user has this password");
 
 export async function login(
-  users: UserRepository,
-  sessions: SessionStore,
-  issue: IssueToken,
+  { users, sessions, issue, refreshTtlSeconds }: Dependencies,
   { email, password }: { email: string; password: string },
-  refreshTtlSeconds?: number,
 ) {
-  const user = await users.findByEmail(email.toLowerCase());
+  const user = await users.findByEmail(normalizeEmail(email));
   const matches = await Bun.password.verify(
     password,
     user?.passwordHash ?? (await noUserHash),

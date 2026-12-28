@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { publicPem } from "./src/infrastructure/test-token";
 
-// `cwd` outside the application, so that no `.env` file supplies a key.
 // Never connected to: starting the server opens no connection.
 const databaseUrl = "postgres://localhost:1/none";
 
+// `cwd` outside the application, so that no `.env` file supplies a key.
 const start = (key: string, url = databaseUrl) =>
   Bun.spawn([process.execPath, resolve(import.meta.dir, "index.ts")], {
     cwd: tmpdir(),

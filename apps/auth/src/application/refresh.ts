@@ -1,22 +1,27 @@
-import { refreshSession, type IssueToken, type SessionStore } from "@ss/auth";
+import { refreshSession } from "@ss/auth";
 import { InvalidRefreshTokenError } from "../domain/user";
-import type { UserRepository } from "./user-repository";
+import type { Dependencies } from "./dependencies";
 
 export async function refresh(
-  users: UserRepository,
-  sessions: SessionStore,
-  issue: IssueToken,
+  { users, sessions, issue, refreshTtlSeconds }: Dependencies,
   token: string,
-  refreshTtlSeconds?: number,
 ) {
-  const session = await refreshSession(sessions, token, refreshTtlSeconds);
-  // The user is read again, so that a changed Role reaches the new token.
-  const user = session && (await users.read(session.userId));
-  if (!user) throw new InvalidRefreshTokenError();
-  const accessToken = await issue({
-    id: user.id,
-    role: user.role,
-    sessionId: session.id,
-  });
+  let accessToken = "";
+  const session = await refreshSession(
+    sessions,
+    token,
+    refreshTtlSeconds,
+    async ({ id, userId }) => {
+      // The user is read again, so that a changed Role reaches the new token.
+      const user = await users.read(userId);
+      if (!user) throw new InvalidRefreshTokenError();
+      accessToken = await issue({
+        id: user.id,
+        role: user.role,
+        sessionId: id,
+      });
+    },
+  );
+  if (!session) throw new InvalidRefreshTokenError();
   return { accessToken, refreshToken: session.refreshToken };
 }

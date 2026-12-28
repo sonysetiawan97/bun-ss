@@ -166,7 +166,7 @@ An undeclared field, an operator the field type does not allow, a value of the w
 
 ## `POST /products`
 
-**Request:** body `sku`, `name`, `price`, `status` (optional, default `draft`).
+**Request:** body `sku`, `name`, `price`, `status` (optional, default `draft`). Any other field answers `400`.
 
 **Response `201`:** the product, with the columns in [schemas.md#products](schemas.md#products).
 
@@ -194,7 +194,7 @@ An undeclared field, an operator the field type does not allow, a value of the w
 
 ## `PATCH /products/:id`
 
-**Request:** body with any of `sku`, `name`, `price`, `status`. Only the fields sent are changed.
+**Request:** body with any of `sku`, `name`, `price`, `status`. Only the fields sent are changed. Any other field answers `400`.
 
 **Response `200`:** the product.
 

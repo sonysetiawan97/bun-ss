@@ -1,6 +1,7 @@
-import type { Session, SessionStore } from "@ss/auth";
+import type { Session } from "@ss/auth";
+import type { SessionRepository } from "../../application/session-repository";
 
-export function sessionStore(sql: Bun.SQL): SessionStore {
+export function sessionStore(sql: Bun.SQL): SessionRepository {
   return {
     async add(session) {
       await sql`INSERT INTO sessions ${sql(session)}`;

@@ -1,4 +1,4 @@
-import { expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 import {
   checkPrivilege,
   ForbiddenError,
@@ -17,6 +17,10 @@ import {
   SignJWT,
   type JWTPayload,
 } from "jose";
+
+afterEach(() => {
+  setSystemTime();
+});
 
 const { publicKey, privateKey } = await generateKeyPair("ES256", {
   extractable: true,
@@ -138,12 +142,10 @@ test("a new Session stores only the hash of its refresh token, for 30 days", asy
     findByTokenHash: async () => undefined,
     replace: async () => false,
     remove: async () => {},
-    removeAll: async () => {},
   };
   setSystemTime(new Date("2027-01-01T00:00:00Z"));
   const first = await startSession(store, { id: "s1", userId: "user-1" });
   const second = await startSession(store, { id: "s2", userId: "user-1" });
-  setSystemTime();
 
   expect(first).toMatch(/^[\w-]{43}$/);
   expect(second).not.toBe(first);
@@ -177,7 +179,6 @@ async function startedSession(ttlSeconds?: number) {
       return true;
     },
     remove: async (id: string) => void stored.delete(id),
-    removeAll: async () => {},
   };
   const token = await startSession(
     store,
@@ -199,7 +200,6 @@ test.each([
     later(30_000);
     const refreshed = await refreshSession(store, token, ttl);
     const expiresAt = new Date(Date.now() + seconds * 1000);
-    setSystemTime();
 
     expect(refreshed).toMatchObject({ id: "s1", userId: "user-1" });
     expect(refreshed!.refreshToken).not.toBe(token);
@@ -214,20 +214,27 @@ test.each([
 ])(
   "the previous token used %p ms after the refresh is refused; Session continues: %p",
   async (ms, continues) => {
-    const { store, stored, token } = await startedSession();
     setSystemTime(new Date("2027-01-01T00:00:00Z"));
-    await store.replace(
-      { ...stored.get("s1")!, expiresAt: new Date("2027-02-01T00:00:00Z") },
-      stored.get("s1")!.refreshTokenHash,
-    );
+    const { store, token } = await startedSession();
     const { refreshToken } = (await refreshSession(store, token))!;
     later(ms);
 
     expect(await refreshSession(store, token)).toBeUndefined();
     expect(!!(await refreshSession(store, refreshToken))).toBe(continues);
-    setSystemTime();
   },
 );
+
+test("a failure before the exchange leaves the refresh token usable", async () => {
+  const { store, stored, token } = await startedSession();
+  const before = stored.get("s1");
+  const failing = refreshSession(store, token, undefined, async (session) => {
+    expect(session).toEqual({ id: "s1", userId: "user-1" });
+    throw new Error("no database");
+  });
+  await expect(failing).rejects.toThrow("no database");
+  expect(stored.get("s1")).toEqual(before);
+  expect(await refreshSession(store, token)).toBeDefined();
+});
 
 test("of two refreshes at once with the same token, exactly one succeeds", async () => {
   const { store, stored, token } = await startedSession();
@@ -244,5 +251,4 @@ test("an unknown or expired refresh token is refused", async () => {
   expect(await refreshSession(store, "unknown")).toBeUndefined();
   later(60_000);
   expect(await refreshSession(store, token)).toBeUndefined();
-  setSystemTime();
 });

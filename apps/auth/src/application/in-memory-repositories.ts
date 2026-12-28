@@ -1,5 +1,6 @@
-import type { Session, SessionStore } from "@ss/auth";
+import type { Session } from "@ss/auth";
 import { EmailTakenError, type User } from "../domain/user";
+import type { SessionRepository } from "./session-repository";
 import type { UserRepository } from "./user-repository";
 
 export function inMemoryUserRepository(users: User[] = []): UserRepository {
@@ -18,7 +19,9 @@ export function inMemoryUserRepository(users: User[] = []): UserRepository {
   };
 }
 
-export function inMemorySessionStore(sessions: Session[] = []): SessionStore {
+export function inMemorySessionStore(
+  sessions: Session[] = [],
+): SessionRepository {
   return {
     async add(session) {
       sessions.push(session);

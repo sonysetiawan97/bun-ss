@@ -8,7 +8,7 @@ export interface Field {
   sort?: boolean;
   filter?: boolean;
   /** What an `enum` field allows. Without it, any text is taken. */
-  values?: readonly string[];
+  allowed?: readonly string[];
 }
 
 /** The fields an endpoint declares, by their name in the query string. */
@@ -87,14 +87,16 @@ const valueOf: Record<
   string: (value) => (value.includes("\0") ? undefined : value),
   number: (value) => (/^-?\d+(\.\d+)?$/.test(value) ? value : undefined),
   date: dateOf,
-  enum: (value, { values }) =>
-    !value.includes("\0") && (values?.includes(value) ?? true)
+  enum: (value, { allowed }) =>
+    !value.includes("\0") && (allowed?.includes(value) ?? true)
       ? value
       : undefined,
   id: (value) => (uuid.test(value) ? value : undefined),
   boolean: (value) =>
     Object.hasOwn(booleans, value) ? booleans[value] : undefined,
 };
+
+const givenTwice = "Must be given once";
 
 const wrongValue: Record<FieldType, string> = {
   string: "Must be text",
@@ -104,6 +106,13 @@ const wrongValue: Record<FieldType, string> = {
   id: "Must be a UUID",
   boolean: "Must be true, 1, false or 0",
 };
+
+/** A boolean parameter of the endpoint itself, spelled as in a Filter, or what is wrong with it. */
+export function parseBoolean(value: unknown): boolean | string {
+  if (typeof value !== "string") return givenTwice;
+  const parsed = Object.hasOwn(booleans, value) ? booleans[value] : undefined;
+  return parsed ? parsed === "true" : wrongValue.boolean;
+}
 
 /** One `filter[<field>][<operator>]` parameter as a `Filter`, or what is wrong with it. */
 function parseFilter(
@@ -117,10 +126,10 @@ function parseFilter(
     return "Must be written filter[<field>][<operator>]";
   const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
   if (!field?.filter) return `Cannot filter by "${name}"`;
-  const allowed: readonly string[] = operatorsByType[field.type];
-  if (!allowed.includes(operator))
-    return `Allowed operators: ${allowed.join(", ")}`;
-  if (typeof value !== "string") return "Must be given once";
+  const operators: readonly string[] = operatorsByType[field.type];
+  if (!operators.includes(operator))
+    return `Allowed operators: ${operators.join(", ")}`;
+  if (typeof value !== "string") return givenTwice;
 
   const type = operator === "isNull" ? "boolean" : field.type;
   const parts =
@@ -134,16 +143,13 @@ function parseFilter(
   return { field: name, operator: operator as Operator, values };
 }
 
-/** Without `sort`, the order is `-createdAt` when that field is declared. */
-export function parseQuery(
+type Fail = (field: string, message: string) => void;
+
+function parseFilters(
   fields: Fields,
   params: Record<string, unknown>,
-): { data: ListQuery } | { errors: QueryError[] } {
-  const errors: QueryError[] = [];
-  const fail = (field: string, message: string) => {
-    errors.push({ field, message });
-  };
-
+  fail: Fail,
+): Filter[] {
   const filters: Filter[] = [];
   for (const [key, value] of Object.entries(params)) {
     if (key !== "filter" && !key.startsWith("filter[")) continue;
@@ -151,27 +157,41 @@ export function parseQuery(
     if (typeof filter === "string") fail(key, filter);
     else filters.push(filter);
   }
+  return filters;
+}
 
-  let sort: SortField[] = Object.hasOwn(fields, "createdAt")
-    ? [{ field: "createdAt", direction: "desc" }]
-    : [];
-  if (params.sort !== undefined) {
-    if (typeof params.sort !== "string") fail("sort", "Must be given once");
-    else {
-      sort = params.sort.split(",").map((part) => {
-        const descending = part.startsWith("-");
-        return {
-          field: descending ? part.slice(1) : part,
-          direction: descending ? "desc" : "asc",
-        };
-      });
-      const wrong = sort.find(
-        ({ field }) => !Object.hasOwn(fields, field) || !fields[field]!.sort,
-      );
-      if (wrong) fail("sort", `Cannot sort by "${wrong.field}"`);
-    }
+function parseSort(fields: Fields, value: unknown, fail: Fail): SortField[] {
+  if (value === undefined)
+    return Object.hasOwn(fields, "createdAt")
+      ? [{ field: "createdAt", direction: "desc" }]
+      : [];
+  if (typeof value !== "string") {
+    fail("sort", givenTwice);
+    return [];
   }
+  const sort = value.split(",").map((part): SortField => {
+    const descending = part.startsWith("-");
+    return {
+      field: descending ? part.slice(1) : part,
+      direction: descending ? "desc" : "asc",
+    };
+  });
+  const wrong = sort.find(
+    ({ field }) => !Object.hasOwn(fields, field) || !fields[field]!.sort,
+  );
+  if (wrong) fail("sort", `Cannot sort by "${wrong.field}"`);
+  return sort;
+}
 
+/** Without `sort`, the order is `-createdAt` when that field is declared. */
+export function parseQuery(
+  fields: Fields,
+  params: Record<string, unknown>,
+): { data: ListQuery } | { errors: QueryError[] } {
+  const errors: QueryError[] = [];
+  const fail: Fail = (field, message) => {
+    errors.push({ field, message });
+  };
   function wholeNumber(name: string, fallback: number, max: number) {
     const value = params[name];
     if (value === undefined) return fallback;
@@ -181,15 +201,19 @@ export function parseQuery(
     fail(name, `Must be a whole number from 1 to ${max}`);
     return fallback;
   }
-  // The highest page whose offset is still an exact number.
-  const page = wholeNumber(
-    "page",
-    1,
-    Math.floor(Number.MAX_SAFE_INTEGER / maxLimit),
-  );
-  const limit = wholeNumber("limit", defaultLimit, maxLimit);
 
-  return errors.length ? { errors } : { data: { filters, sort, page, limit } };
+  const data = {
+    filters: parseFilters(fields, params, fail),
+    sort: parseSort(fields, params.sort, fail),
+    // The highest page whose offset is still an exact number.
+    page: wholeNumber(
+      "page",
+      1,
+      Math.floor(Number.MAX_SAFE_INTEGER / maxLimit),
+    ),
+    limit: wholeNumber("limit", defaultLimit, maxLimit),
+  };
+  return errors.length ? { errors } : { data };
 }
 
 const schemaByType: Record<FieldType, Record<string, unknown>> = {
@@ -202,18 +226,18 @@ const schemaByType: Record<FieldType, Record<string, unknown>> = {
 };
 
 function filterSchema(
-  { type, values }: Field,
+  { type, allowed }: Field,
   operator: Operator,
 ): Record<string, unknown> {
   if (operator === "isNull") return schemaByType.boolean;
   if (operator === "in" || operator === "nin") {
-    const allowed = values ? ` Allowed: ${values.join(", ")}.` : "";
+    const choices = allowed ? ` Allowed: ${allowed.join(", ")}.` : "";
     return {
       type: "string",
-      description: `Values separated by commas.${allowed}`,
+      description: `Values separated by commas.${choices}`,
     };
   }
-  return { ...schemaByType[type], ...(values && { enum: [...values] }) };
+  return { ...schemaByType[type], ...(allowed && { enum: [...allowed] }) };
 }
 
 /** The query parameters as JSON Schema, for the application to put in its API Contract. */

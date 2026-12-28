@@ -83,35 +83,13 @@ A new user registers with `POST /auth/register` and the same body as login.
 
 ## Settings
 
-| Name                        | Used by          | Default                          |
-| --------------------------- | ---------------- | -------------------------------- |
-| `DATABASE_URL`              | both, required   |                                  |
-| `JWT_PUBLIC_KEY`            | both, required   |                                  |
-| `JWT_PRIVATE_KEY`           | `auth`, required |                                  |
-| `ACCESS_TOKEN_TTL_SECONDS`  | `auth`           | `900`                            |
-| `REFRESH_TOKEN_TTL_SECONDS` | `auth`           | `2592000`                        |
-| `PORT`                      | both             | `3000` `api`, `3001` `auth`      |
-| `LOG_DIR`                   | both             | `logs` in the application folder |
-| `NODE_ENV`                  | both             | `production` hides the docs      |
+Each application reads its environment variables from its own `.env`. `DATABASE_URL` and `JWT_PUBLIC_KEY` are required in both, and `JWT_PRIVATE_KEY` in the Auth Service. The whole list, with defaults, is in [the tech stack document](docs/architecture/tech-stack.md#environment-variables).
 
 ## API
 
-| Route                            | Access                 |
-| -------------------------------- | ---------------------- |
-| `POST /auth/register`            | `public`               |
-| `POST /auth/login`               | `public`               |
-| `POST /auth/refresh`             | `public`               |
-| `POST /auth/logout`              | `authenticated`        |
-| `POST /auth/terminate`           | `authenticated`        |
-| `POST /products`                 | `products:add`         |
-| `GET /products`                  | `products:list`        |
-| `GET /products/:id`              | `products:read`        |
-| `PATCH /products/:id`            | `products:update`      |
-| `DELETE /products/:id`           | `products:soft-delete` |
-| `POST /products/:id/restore`     | `products:restore`     |
-| `DELETE /products/:id/permanent` | `products:hard-delete` |
+The routes, with the access each one needs, and the rules for Filter, Sort and pagination are in [the API list](docs/architecture/api-list.md).
 
-`restore` and `hard-delete` are for `admin` only, as is listing with `deleted=true`. Every JSON endpoint answers with the Standard Response: `{ "data", "meta": { "requestId" } }`, or `{ "error": { "code", "message", "details" }, "meta" }`. Filter, Sort and pagination rules are in [the API list](docs/architecture/api-list.md).
+Restore and Hard Delete are for `admin` only, as is listing with `deleted=true`. Every JSON endpoint answers with the Standard Response: `{ "data", "meta": { "requestId" } }`, or `{ "error": { "code", "message", "details" }, "meta" }`.
 
 ## API Contract
 
@@ -169,7 +147,7 @@ No Library depends on another. Pack one and install the file in your project:
 bun add /path/to/packages/query/ss-query-0.0.1.tgz
 ```
 
-The packages ship TypeScript source. Bun runs it directly; Node does not strip types inside `node_modules`, so a Node project needs a bundler or a TypeScript loader.
+Packing also builds `dist`: JavaScript and type declarations for Node and every other runtime. Bun runs the TypeScript source directly.
 
 ## Structure
 
@@ -178,6 +156,7 @@ A Bun workspaces monorepo.
 ```
 package.json              Workspaces and root commands
 tsconfig.json             Shared by every package
+tsconfig.build.json       Builds the packed Libraries
 bunfig.toml               Test and coverage settings
 compose.yaml              PostgreSQL for development and integration tests
 apps/
@@ -207,4 +186,4 @@ Dependencies only point inward: `infrastructure` → `application` → `domain`.
 1. Add the business rule in `apps/api/src/domain/` and its use case in `apps/api/src/application/`.
 2. Define the route with `route` from `@ss/http` in `apps/api/src/infrastructure/http/`: method, path, access, request schemas, response schema, the `errors` its handler throws, and handler. Add it to `appRoutes` in `routes.ts`, then run `bun run openapi`.
 
-Access is `public`, `authenticated` or a Privilege. A route that is not `public` answers `401` without a valid `Authorization: Bearer` access token. The handler reads the Actor with `getActor(request)` and hands it to the use case, which checks the Privilege with `checkPrivilege` from `@ss/auth`; a refusal answers `403`.
+Access is `public`, `authenticated` or a Privilege. A route that is not `public` answers `401` without a valid `Authorization: Bearer` access token. The handler reads the Actor with `requireActor(request)` and hands it to the use case, which checks the Privilege with `checkPrivilege` from `@ss/auth`; a refusal answers `403`.

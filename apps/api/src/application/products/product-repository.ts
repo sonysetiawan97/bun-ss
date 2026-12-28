@@ -6,6 +6,12 @@ export type ProductListQuery = ListQuery & {
   deleted?: boolean;
 };
 
+/** What Update or Soft Delete writes. Never the `id` or the add Audit Fields. */
+export type ProductChanges =
+  | (Partial<Pick<Product, "sku" | "name" | "price" | "status">> &
+      Pick<Product, "updatedAt" | "updatedBy">)
+  | Pick<Product, "deletedAt" | "deletedBy">;
+
 export interface ProductRepository {
   /** Throws `SkuTakenError` when any product, soft-deleted ones too, has the `sku`. */
   add(product: Product): Promise<void>;
@@ -14,12 +20,12 @@ export interface ProductRepository {
    * Gives `undefined`, and changes nothing, when the product is unknown or soft-deleted.
    * Throws `SkuTakenError` when another product, soft-deleted ones too, has the `sku`.
    */
-  update(id: string, changes: Partial<Product>): Promise<Product | undefined>;
+  update(id: string, changes: ProductChanges): Promise<Product | undefined>;
   /** Also gives a soft-deleted product. */
   read(id: string): Promise<Product | undefined>;
   /**
-   * One page of the products that are not soft-deleted, or with `deleted` of those that are,
-   * and the count of all of them.
+   * One page of the products that match every Filter, and the count of all that match.
+   * Only those that are not soft-deleted, or with `deleted` only those that are.
    */
   list(
     query: ProductListQuery,

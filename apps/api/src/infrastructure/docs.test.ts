@@ -63,9 +63,17 @@ test("the contract check fails on a body that differs from its schema", async ()
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
   const product = {
-    ...{ id, sku: "abc", name: "Kopi", price: 1, status: "draft" },
-    ...{ createdAt: now, createdBy: id, updatedAt: now, updatedBy: id },
-    ...{ deletedAt: null, deletedBy: null },
+    id,
+    sku: "abc",
+    name: "Kopi",
+    price: 1,
+    status: "draft",
+    createdAt: now,
+    createdBy: id,
+    updatedAt: now,
+    updatedBy: id,
+    deletedAt: null,
+    deletedBy: null,
   };
   const check = (data: object) =>
     checkContract(

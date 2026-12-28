@@ -3,7 +3,7 @@ import { route } from "@ss/http";
 import { toOpenApi } from "@ss/http/openapi";
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { z } from "zod";
-import { getActor } from "./auth";
+import { getActor, requireActor } from "./auth";
 import { checkContract } from "./contract-check";
 import { createApi } from "./routes";
 import { signToken, userId, verify } from "./test-token";
@@ -14,14 +14,18 @@ function removeThing(actor: Actor) {
   return actor;
 }
 
-const actor = z.object({ id: z.string(), role: z.string() });
+const actor = z.object({
+  id: z.string(),
+  role: z.string(),
+  sessionId: z.string(),
+});
 const routes = [
   route({
     method: "DELETE",
     path: "/things",
     access: "things:remove",
     response: actor,
-    handler: ({ request }) => removeThing(getActor(request)!),
+    handler: ({ request }) => removeThing(requireActor(request)),
   }),
   route({
     method: "GET",
@@ -29,7 +33,7 @@ const routes = [
     access: "authenticated",
     query: z.object({ n: z.literal("1").optional() }),
     response: actor,
-    handler: ({ request }) => getActor(request)!,
+    handler: ({ request }) => requireActor(request),
   }),
   route({
     method: "GET",
@@ -37,6 +41,14 @@ const routes = [
     access: "public",
     response: z.boolean(),
     handler: ({ request }) => getActor(request) !== undefined,
+  }),
+  // A mistake: a route that needs an Actor but is public.
+  route({
+    method: "GET",
+    path: "/mistake",
+    access: "public",
+    response: actor,
+    handler: ({ request }) => requireActor(request),
   }),
 ];
 const document = toOpenApi(routes, { title: "test", version: "1" });
@@ -48,12 +60,17 @@ afterAll(() => {
   server.stop(true);
 });
 
-const call = (method: string, path: string, authorization?: string) =>
-  fetch(new URL(path, server.url), {
+/** Every answer is checked against the API Contract. */
+async function call(method: string, path: string, authorization?: string) {
+  const url = new URL(path, server.url);
+  const res = await fetch(url, {
     method,
     headers:
       authorization === undefined ? {} : { Authorization: authorization },
   });
+  await checkContract(res.clone(), method, url.pathname, document);
+  return res;
+}
 const lines = () => stdout.mock.calls.map(([line]) => JSON.parse(line));
 
 test.each([
@@ -66,7 +83,7 @@ test.each([
   // The wrong query shows that the token is checked before the request.
   const res = await call("GET", "/me?n=2", header);
   expect(res.status).toBe(401);
-  expect(await checkContract(res, "GET", "/me", document)).toMatchObject({
+  expect(await res.json()).toMatchObject({
     error: { code: "UNAUTHENTICATED" },
   });
   expect(lines()).toMatchObject([{ status: 401, actorId: null }]);
@@ -84,7 +101,7 @@ test("the use case receives the Actor, and the log line holds its ID", async () 
 test("a use case called without the Privilege answers 403", async () => {
   const res = await call("DELETE", "/things", `Bearer ${await signToken()}`);
   expect(res.status).toBe(403);
-  expect(await checkContract(res, "DELETE", "/things", document)).toEqual({
+  expect(await res.json()).toEqual({
     error: { code: "FORBIDDEN", message: "Forbidden" },
     meta: { requestId: expect.any(String) },
   });
@@ -108,4 +125,12 @@ test.each([
   const res = await call("GET", "/open", header);
   expect(res.status).toBe(200);
   expect(await res.json()).toMatchObject({ data: false });
+});
+
+test("a public route that needs an Actor answers 500, and the log says why", async () => {
+  const res = await call("GET", "/mistake", `Bearer ${await signToken()}`);
+  expect(res.status).toBe(500);
+  expect(lines()).toMatchObject([
+    { level: "error", error: { message: "GET /mistake has no Actor" } },
+  ]);
 });

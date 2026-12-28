@@ -39,7 +39,8 @@
                     "enum": ["draft", "active", "sold"]
                   }
                 },
-                "required": ["sku", "name", "price"]
+                "required": ["sku", "name", "price"],
+                "additionalProperties": false
               }
             }
           }

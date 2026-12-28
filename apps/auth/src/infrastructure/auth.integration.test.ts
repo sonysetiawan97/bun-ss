@@ -1,5 +1,13 @@
 import { route } from "@ss/http";
-import { afterAll, expect, setSystemTime, spyOn, test } from "bun:test";
+import { toOpenApi } from "@ss/http/openapi";
+import {
+  afterAll,
+  afterEach,
+  expect,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
 import { decodeJwt } from "jose";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
@@ -22,10 +30,15 @@ const guarded = route({
   response: z.null(),
   handler: () => null,
 });
+const guardedContract = toOpenApi([guarded], { title: "test", version: "1" });
 const server = Bun.serve({
   port: 0,
   ...createApi(verify, [
-    ...appRoutes(userRepository(sql), sessionStore(sql), issue),
+    ...appRoutes({
+      users: userRepository(sql),
+      sessions: sessionStore(sql),
+      issue,
+    }),
     guarded,
   ]),
 });
@@ -34,6 +47,10 @@ afterAll(async () => {
   stdout.mockRestore();
   server.stop(true);
   await sql.close();
+});
+
+afterEach(() => {
+  setSystemTime();
 });
 
 const post = (path: string, body: object) =>
@@ -61,13 +78,22 @@ async function logIn(email: string) {
 const sessionsOf = (userId: string) =>
   sql`SELECT * FROM sessions WHERE user_id = ${userId}`;
 
-test("register answers the new user, recorded as its own creator, with a hashed password", async () => {
+test("register answers the new user, always with the Role user", async () => {
   const email = newEmail();
   const user = await register(email.toUpperCase(), { role: "admin" });
   expect(user).toEqual({ id: expect.any(String), email, role: "user" });
+});
 
-  const [row] = await sql`SELECT * FROM users WHERE id = ${user.id}`;
-  expect(row).toMatchObject({ createdBy: user.id, updatedBy: user.id });
+const userRow = async (id: string) =>
+  (await sql`SELECT * FROM users WHERE id = ${id}`)[0];
+
+test("register records the user as its own creator", async () => {
+  const { id } = await register();
+  expect(await userRow(id)).toMatchObject({ createdBy: id, updatedBy: id });
+});
+
+test("register stores only a hash of the password", async () => {
+  const row = await userRow((await register()).id);
   expect(await Bun.password.verify(password, row.passwordHash)).toBeTrue();
   expect(JSON.stringify(row)).not.toContain(password);
 });
@@ -103,14 +129,20 @@ test("each login stores one Session, and only the hash of its refresh token", as
   const { id, email } = await register();
   const first = await logIn(email.toUpperCase());
   await logIn(email);
-
   const sessions = await sessionsOf(id);
   expect(sessions).toHaveLength(2);
   expect(JSON.stringify(sessions)).not.toContain(first.refreshToken);
+});
 
-  const actor = await verify(first.accessToken);
-  expect(actor).toEqual({ id, role: "user", sessionId: expect.any(String) });
-  expect(sessions.map((s: { id: string }) => s.id)).toContain(actor!.sessionId);
+test("the access token names the user, the Role and the Session", async () => {
+  const { id, email } = await register();
+  const { accessToken } = await logIn(email);
+  const [session] = await sessionsOf(id);
+  expect(await verify(accessToken)).toEqual({
+    id,
+    role: "user",
+    sessionId: session.id,
+  });
 });
 
 test("a wrong password and an unknown email give the same 401", async () => {
@@ -157,10 +189,12 @@ test("a route that is not public takes an issued token, and no other request", a
   const { accessToken } = await logIn(email);
   const get = (headers?: Record<string, string>) =>
     fetch(new URL("/guarded", server.url), { headers });
-  expect((await get()).status).toBe(401);
-  expect((await get({ Authorization: `Bearer ${accessToken}` })).status).toBe(
-    200,
-  );
+  const refused = await get();
+  expect(refused.status).toBe(401);
+  await checkContract(refused, "GET", "/guarded", guardedContract);
+  const accepted = await get({ Authorization: `Bearer ${accessToken}` });
+  expect(accepted.status).toBe(200);
+  await checkContract(accepted, "GET", "/guarded", guardedContract);
 });
 
 const postRefresh = (refreshToken: string) =>
@@ -195,7 +229,6 @@ test("refresh answers new tokens and a new 30-day period", async () => {
   const tokens = await refresh(refreshToken);
   const [session] = await sessionsOf(id);
   const days = (session.expiresAt.getTime() - Date.now()) / day;
-  setSystemTime();
 
   expect(tokens.refreshToken).not.toBe(refreshToken);
   expect(days).toBeCloseTo(30, 3);
@@ -209,7 +242,6 @@ test("the previous token within 10 seconds answers 401, and the Session continue
   later(10_000);
   await expectRefused(first.refreshToken);
   await refresh(second.refreshToken);
-  setSystemTime();
 });
 
 test("the previous token after 10 seconds answers 401 and ends the Session", async () => {
@@ -219,7 +251,6 @@ test("the previous token after 10 seconds answers 401 and ends the Session", asy
   later(10_001);
   await expectRefused(first.refreshToken);
   await expectRefused(second.refreshToken);
-  setSystemTime();
   expect(await sessionsOf(first.id)).toHaveLength(0);
 });
 
@@ -233,7 +264,7 @@ test("of two refreshes at once with one token, exactly one succeeds", async () =
     ]);
     expect(answers.map((res) => res.status).sort()).toEqual([200, 401]);
     const winner = answers.find((res) => res.ok)!;
-    const { data } = (await winner.json()) as {
+    const { data } = (await checkContract(winner, "POST", "/auth/refresh")) as {
       data: { refreshToken: string };
     };
     await refresh(data.refreshToken);
@@ -245,7 +276,6 @@ test("an unknown or expired token answers 401", async () => {
   const { refreshToken } = await newSession();
   later(30 * day);
   await expectRefused(refreshToken);
-  setSystemTime();
 });
 
 test("a changed Role appears in the next access token", async () => {
@@ -276,14 +306,21 @@ async function expectEnded(path: string, accessToken: string) {
   expect(await checkContract(res, "POST", path)).toMatchObject({ data: null });
 }
 
-test("logout ends the Session of this device only, also when repeated", async () => {
+test("logout ends the Session of this device only", async () => {
   const { id, email, accessToken, refreshToken } = await newSession();
   const second = await logIn(email);
-  await expectEnded("/auth/logout", accessToken);
   await expectEnded("/auth/logout", accessToken);
   expect(await sessionsOf(id)).toHaveLength(1);
   await expectRefused(refreshToken);
   await refresh(second.refreshToken);
+});
+
+test("a repeated logout answers 200 and ends no other Session", async () => {
+  const { id, email, accessToken } = await newSession();
+  await logIn(email);
+  await expectEnded("/auth/logout", accessToken);
+  await expectEnded("/auth/logout", accessToken);
+  expect(await sessionsOf(id)).toHaveLength(1);
 });
 
 test("terminate ends every Session of this user, and of no other", async () => {
@@ -343,7 +380,7 @@ test("both token durations follow their environment variables", async () => {
         method: "POST",
         body: JSON.stringify(body()),
       });
-      const { data } = (await res.json()) as {
+      const { data } = (await checkContract(res, "POST", path)) as {
         data: { accessToken: string; refreshToken: string };
       };
       tokens = data;

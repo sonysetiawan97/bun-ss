@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { exportSPKI, generateKeyPair } from "jose";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { privatePem, publicPem } from "./src/infrastructure/test-keys";
@@ -20,11 +21,15 @@ const start = (env: Record<string, string>) =>
     stderr: "pipe",
   });
 
+const otherKeys = await generateKeyPair("ES256", { extractable: true });
+
 test.each([
   ["JWT_PRIVATE_KEY", ""],
   ["JWT_PRIVATE_KEY", "not a key"],
   ["JWT_PUBLIC_KEY", ""],
   ["JWT_PUBLIC_KEY", "not a key"],
+  // A valid key, but of another pair.
+  ["JWT_PUBLIC_KEY", await exportSPKI(otherKeys.publicKey)],
   ["DATABASE_URL", ""],
   ["ACCESS_TOKEN_TTL_SECONDS", "15m"],
   ["REFRESH_TOKEN_TTL_SECONDS", "0"],

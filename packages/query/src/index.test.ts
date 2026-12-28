@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { parseQuery, queryParameters, type Fields } from "./index.ts";
+import {
+  parseBoolean,
+  parseQuery,
+  queryParameters,
+  type Fields,
+} from "./index.ts";
 import { toSql } from "./sql.ts";
 
 const fields: Fields = {
@@ -10,7 +15,7 @@ const fields: Fields = {
   status: {
     type: "enum",
     column: "status",
-    values: ["draft", "sold"],
+    allowed: ["draft", "sold"],
     filter: true,
   },
   done: { type: "boolean", column: "done", filter: true },
@@ -191,7 +196,7 @@ test("SQL takes limit and offset as parameters", () => {
   ).toEqual([10, 20]);
 });
 
-test("SQL takes every Filter value as a parameter, also for counting", () => {
+test("SQL gives every Filter value as a parameter, also for counting", () => {
   const given: Record<string, string> = {
     "filter[price][gt]": "987",
     "filter[title][contains]": "needle",
@@ -202,8 +207,30 @@ test("SQL takes every Filter value as a parameter, also for counting", () => {
   };
   const parsed = parseQuery(fields, given);
   if (!("data" in parsed)) throw new Error("query was rejected");
-  const { where, text, params } = toSql(fields, parsed.data);
-  expect(where.params).toHaveLength(6);
+  const { where, params } = toSql(fields, parsed.data);
+  expect(where.params).toEqual([
+    "987",
+    "%needle%",
+    "needle%",
+    "%needle",
+    "draft",
+    "sold",
+  ]);
   expect(params).toEqual([...where.params, 20, 0]);
-  expect(where.text + text).not.toMatch(/987|needle|draft/);
 });
+
+test.each([
+  ["true", true],
+  ["1", true],
+  ["false", false],
+  ["0", false],
+])("the boolean parameter %p is %p", (value, parsed) => {
+  expect(parseBoolean(value)).toBe(parsed);
+});
+
+test.each([["yes"], ["TRUE"], [""], ["constructor"], [["1", "1"]]])(
+  "the boolean parameter %p is refused with a message",
+  (value) => {
+    expect(parseBoolean(value)).toStartWith("Must be ");
+  },
+);

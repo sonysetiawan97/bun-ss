@@ -1,25 +1,26 @@
-import type { IssueToken, SessionStore } from "@ss/auth";
 import { HttpError, route, type Route } from "@ss/http";
 import { z } from "zod";
+import type { Dependencies } from "../../application/dependencies";
 import { login } from "../../application/login";
 import { logout } from "../../application/logout";
 import { refresh } from "../../application/refresh";
 import { register } from "../../application/register";
 import { terminate } from "../../application/terminate";
-import type { UserRepository } from "../../application/user-repository";
 import {
+  emailMaxLength,
+  emailPattern,
   EmailTakenError,
   InvalidCredentialsError,
   InvalidRefreshTokenError,
+  passwordMinLength,
   roles,
 } from "../../domain/user";
-import { getActor } from "../auth";
+import { requireActor } from "../auth";
 
 /** What a new user must give, also to the script that makes an admin. */
 export const newUser = z.object({
-  // The longest address mail can carry, which the unique index can hold.
-  email: z.email().max(254),
-  password: z.string().min(12),
+  email: z.email({ pattern: emailPattern }).max(emailMaxLength),
+  password: z.string().min(passwordMinLength),
 });
 
 // Looser than `newUser`: any wrong email or password must answer `401`.
@@ -38,12 +39,8 @@ function unauthenticated(error: unknown): never {
   throw error;
 }
 
-export function userRoutes(
-  users: UserRepository,
-  sessions: SessionStore,
-  issue: IssueToken,
-  refreshTtlSeconds?: number,
-): Route[] {
+export function userRoutes(dependencies: Dependencies): Route[] {
+  const { users, sessions } = dependencies;
   const tokens = z.object({
     accessToken: z.string(),
     refreshToken: z.string(),
@@ -79,10 +76,7 @@ export function userRoutes(
       body: credentials,
       response: tokens,
       errors: ["UNAUTHENTICATED"],
-      handler: ({ body }) =>
-        login(users, sessions, issue, body, refreshTtlSeconds).catch(
-          unauthenticated,
-        ),
+      handler: ({ body }) => login(dependencies, body).catch(unauthenticated),
     }),
     route({
       method: "POST",
@@ -92,13 +86,7 @@ export function userRoutes(
       response: tokens,
       errors: ["UNAUTHENTICATED"],
       handler: ({ body }) =>
-        refresh(
-          users,
-          sessions,
-          issue,
-          body.refreshToken,
-          refreshTtlSeconds,
-        ).catch(unauthenticated),
+        refresh(dependencies, body.refreshToken).catch(unauthenticated),
     }),
     route({
       method: "POST",
@@ -106,7 +94,7 @@ export function userRoutes(
       access: "authenticated",
       response: z.null(),
       handler: ({ request }) =>
-        logout(sessions, getActor(request)!).then(() => null),
+        logout(sessions, requireActor(request)).then(() => null),
     }),
     route({
       method: "POST",
@@ -114,7 +102,7 @@ export function userRoutes(
       access: "authenticated",
       response: z.null(),
       handler: ({ request }) =>
-        terminate(sessions, getActor(request)!).then(() => null),
+        terminate(sessions, requireActor(request)).then(() => null),
     }),
   ];
 }

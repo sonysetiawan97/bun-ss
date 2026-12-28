@@ -3,9 +3,25 @@
   "version": "0.0.1",
   "type": "module",
   "private": true,
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts"
+  ],
+  "scripts": {
+    "prepack": "rm -rf dist && tsc -p tsconfig.build.json"
+  },
   "exports": {
-    ".": "./src/index.ts",
-    "./openapi": "./src/openapi.ts"
+    ".": {
+      "bun": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./openapi": {
+      "bun": "./src/openapi.ts",
+      "types": "./dist/openapi.d.ts",
+      "default": "./dist/openapi.js"
+    }
   },
   "devDependencies": {
     "zod": "4.6.7"

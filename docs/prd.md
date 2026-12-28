@@ -154,6 +154,8 @@ Every new microservice starts by rebuilding the same parts: request validation, 
 
 <!-- newest first -->
 
+- **2026-12-28**: A packed Library also ships JavaScript and type declarations, because Node does not run TypeScript inside `node_modules`. No requirement changed: the platform section already asked for Node. `structure.md` updated.
+- **2026-12-28**: Add refuses an unknown field with `400`, as Update already did, so that a misspelled field is not silently lost. The Auth Service refuses to start when its two keys do not belong together. No requirement changed. `api-list.md` updated.
 - **2026-12-26**: `sessions` gets an index on `refreshTokenHash` and on `previousTokenHash`, so that the public refresh endpoint does not scan the table. `schemas.md` updated.
 - **2026-12-24**: Applications are unscoped and only Libraries use `@ss/`, so `apps/auth` cannot take the name of `@ss/auth`. Architecture structure doc updated.
 - **2026-12-24**: Scope cut: PostgreSQL only, because no project needs MySQL and it doubled every migration and test. One UUIDv7 `id` replaces the pair of `id` and `uuid`. The criterion that removed `apps/auth` is dropped, since requirement 3 already covers it. Requirements 15, 27, 31, 32 and 36 and criteria 4 and 6 revised; ADR 0002 rewritten, architecture docs and spec updated.

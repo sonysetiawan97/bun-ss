@@ -1,6 +1,10 @@
 import { ForbiddenError } from "@ss/auth";
 import { afterAll, expect, setSystemTime, test } from "bun:test";
-import { ProductNotFoundError, SkuTakenError } from "../../domain/product";
+import {
+  InvalidProductError,
+  ProductNotFoundError,
+  SkuTakenError,
+} from "../../domain/product";
 import { add } from "./add";
 import { inMemoryProductRepository } from "./in-memory-product-repository";
 import { read } from "./read";
@@ -31,14 +35,18 @@ test("changes the sent fields and the update Audit Fields only", async () => {
   expect(await read(products, actor, added.id)).toEqual(updated);
 });
 
-test("takes the product's own sku, but not the sku of another", async () => {
+test("takes the product's own sku", async () => {
   const products = inMemoryProductRepository();
   const { id } = await add(products, actor, input);
-  await add(products, actor, { ...input, sku: "taken" });
-
   expect(await update(products, actor, id, { sku: "abc" })).toMatchObject({
     sku: "abc",
   });
+});
+
+test("refuses the sku of another product, and changes nothing", async () => {
+  const products = inMemoryProductRepository();
+  const { id } = await add(products, actor, input);
+  await add(products, actor, { ...input, sku: "taken" });
   await expect(
     update(products, actor, id, { sku: "taken", name: "Teh" }),
   ).rejects.toThrow(SkuTakenError);
@@ -56,6 +64,15 @@ test("does not find an unknown or a soft-deleted product", async () => {
       ProductNotFoundError,
     );
   expect((await products.read(deleted.id))!.name).toBe("Kopi");
+});
+
+test("refuses a change that breaks a rule, and changes nothing", async () => {
+  const products = inMemoryProductRepository();
+  const added = await add(products, actor, input);
+  await expect(
+    update(products, actor, added.id, { name: "Teh", sku: "" }),
+  ).rejects.toThrow(InvalidProductError);
+  expect(await read(products, actor, added.id)).toEqual(added);
 });
 
 test("refuses a Role without the Privilege", async () => {

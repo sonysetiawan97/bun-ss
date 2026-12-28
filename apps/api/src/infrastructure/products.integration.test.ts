@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { checkContract } from "./contract-check";
 import { openDatabase } from "./database/database";
 import { productRepository } from "./database/products";
@@ -17,14 +17,32 @@ afterAll(async () => {
 });
 
 const headers = { Authorization: `Bearer ${await signToken()}` };
-const add = (body: object) =>
-  fetch(new URL("/products", server.url), {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
+/** Sends a request and checks every answer against the API Contract. */
+async function send(
+  method: string,
+  path: string,
+  {
+    template = path,
+    auth = headers,
+    body,
+  }: {
+    template?: string;
+    auth?: { Authorization: string };
+    body?: object;
+  } = {},
+) {
+  const res = await fetch(new URL(path, server.url), {
+    method,
+    headers: auth,
+    body: body && JSON.stringify(body),
   });
+  await checkContract(res.clone(), method, template);
+  return res;
+}
+const add = (body: object, auth = headers) =>
+  send("POST", "/products", { auth, body });
 const read = (id: string) =>
-  fetch(new URL(`/products/${id}`, server.url), { headers });
+  send("GET", `/products/${id}`, { template: "/products/{id}" });
 const newInput = (fields: object = {}) => ({
   sku: crypto.randomUUID(),
   name: "Kopi",
@@ -43,7 +61,7 @@ test("Add stores a draft with its Audit Fields, and Read gives it back", async (
   const before = Date.now();
   const res = await add(input);
   expect(res.status).toBe(201);
-  const added = (await checkContract(res, "POST", "/products")) as Stored;
+  const added = (await res.json()) as Stored;
   expect(added).toEqual({
     data: {
       ...input,
@@ -62,7 +80,7 @@ test("Add stores a draft with its Audit Fields, and Read gives it back", async (
 
   const found = await read(added.data.id);
   expect(found.status).toBe(200);
-  expect(await checkContract(found, "GET", "/products/{id}")).toEqual({
+  expect(await found.json()).toEqual({
     data: added.data,
     meta,
   });
@@ -75,7 +93,7 @@ test("a taken sku answers 409, and letter case makes it another sku", async () =
 
   const res = await add(newInput({ sku }));
   expect(res.status).toBe(409);
-  expect(await checkContract(res, "POST", "/products")).toMatchObject({
+  expect(await res.json()).toMatchObject({
     error: { code: "CONFLICT" },
   });
 });
@@ -93,13 +111,13 @@ test("a price beyond 32 bits comes back as the same number", async () => {
 test("Read of an unknown product answers 404", async () => {
   const res = await read(Bun.randomUUIDv7());
   expect(res.status).toBe(404);
-  expect(await checkContract(res, "GET", "/products/{id}")).toMatchObject({
+  expect(await res.json()).toMatchObject({
     error: { code: "NOT_FOUND" },
   });
 });
 
-const list = (query: string) =>
-  fetch(new URL(`/products?${query}`, server.url), { headers });
+const list = (query: string, auth = headers) =>
+  send("GET", `/products?${query}`, { template: "/products", auth });
 
 interface Listed {
   data: { name: string; price: number }[];
@@ -116,32 +134,47 @@ interface Listed {
 async function listed(query: string) {
   const res = await list(query);
   expect(res.status).toBe(200);
-  return (await checkContract(res, "GET", "/products")) as Listed;
+  return (await res.json()) as Listed;
 }
 
-test("List gives the newest product first, page by page", async () => {
-  const names = ["first", "second", "third"];
-  for (const name of names) {
+/** Three products, stored in this order. */
+async function addThree() {
+  for (const name of ["first", "second", "third"]) {
     await add(newInput({ name }));
     // Audit Fields hold milliseconds, so this keeps the times apart.
     await Bun.sleep(2);
   }
+}
 
-  const one = await listed("limit=2");
-  expect(one.data.map((p) => p.name)).toEqual(["third", "second"]);
-  const { total } = one.meta.pagination;
-  expect(one.meta.pagination).toEqual({
+test("List gives the newest product first", async () => {
+  await addThree();
+  expect((await listed("limit=2")).data.map((p) => p.name)).toEqual([
+    "third",
+    "second",
+  ]);
+});
+
+test("List cuts the products into pages and counts them", async () => {
+  await addThree();
+  expect((await listed("limit=2&page=2")).data[0]!.name).toBe("first");
+  const { pagination } = (await listed("limit=2")).meta;
+  expect(pagination).toMatchObject({
     page: 1,
     limit: 2,
-    total,
-    totalPages: Math.ceil(total / 2),
+    totalPages: Math.ceil(pagination.total / 2),
   });
-  expect((await listed("limit=2&page=2")).data[0]!.name).toBe("first");
+});
+
+test("List gives page 1 of 20 without parameters", async () => {
   expect((await listed("")).meta.pagination).toMatchObject({
     page: 1,
     limit: 20,
   });
+});
 
+test("List past the last page is empty, with the same total", async () => {
+  await add(newInput());
+  const { total } = (await listed("")).meta.pagination;
   const past = await listed(`page=${total + 1}`);
   expect(past.data).toEqual([]);
   expect(past.meta.pagination.total).toBe(total);
@@ -179,7 +212,7 @@ test.each([
 ])("List rejects %s", async (query, field) => {
   const res = await list(query);
   expect(res.status).toBe(400);
-  expect(await checkContract(res, "GET", "/products")).toMatchObject({
+  expect(await res.json()).toMatchObject({
     error: { code: "INVALID_QUERY", details: [{ field }] },
   });
 });
@@ -190,64 +223,65 @@ test.each([
   [{ price: 1.5 }, "price"],
   [{ price: -1 }, "price"],
   [{ status: "gone" }, "status"],
+  [{ createdBy: crypto.randomUUID() }, "body"],
+  [{ nope: 1 }, "body"],
 ])("Add rejects %j", async (fields, field) => {
   const res = await add(newInput(fields));
   expect(res.status).toBe(400);
-  expect(await checkContract(res, "POST", "/products")).toMatchObject({
+  expect(await res.json()).toMatchObject({
     error: { code: "VALIDATION_ERROR", details: [{ field }] },
   });
 });
 
-test("every recipe works, and total counts the filtered products only", async () => {
-  // A new user, whose `createdBy` keeps these products apart from those of the other tests.
-  const actor = crypto.randomUUID();
-  const mine = `filter[createdBy][eq]=${actor}`;
-  const token = await signToken("user", "1m", actor);
+// A new user, whose `createdBy` keeps these products apart from those of the other tests.
+const recipeUser = crypto.randomUUID();
+const mine = `filter[createdBy][eq]=${recipeUser}`;
+beforeAll(async () => {
+  const token = await signToken("user", "1m", recipeUser);
   for (const [name, price, status] of [
     ["b Kopi", 1000, "active"],
     ["a kopi", 1000, "draft"],
     ["Teh", 5000, "active"],
     ["Susu", 9000, "sold"],
   ] as const) {
-    const res = await fetch(new URL("/products", server.url), {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-      body: JSON.stringify(newInput({ name, price, status })),
+    const res = await add(newInput({ name, price, status }), {
+      Authorization: `Bearer ${token}`,
     });
     expect(res.status).toBe(201);
     // Audit Fields hold milliseconds, so this keeps the times apart.
     await Bun.sleep(2);
   }
-  const names = async (query: string) =>
-    (await listed(`${mine}&${query}`)).data.map((p) => p.name);
+});
 
-  expect(
-    await names("filter[price][gte]=1000&filter[price][lte]=5000"),
-  ).toEqual(["Teh", "a kopi", "b Kopi"]);
-  const year = new Date().getUTCFullYear();
-  expect(
-    await names(
-      `filter[createdAt][gte]=${year}-01-01T00:00:00Z&filter[createdAt][lt]=${year + 1}-01-01T00:00:00Z`,
-    ),
-  ).toHaveLength(4);
-  expect(await names("sort=-createdAt")).toEqual([
-    "Susu",
-    "Teh",
-    "a kopi",
-    "b Kopi",
-  ]);
-  expect(await names("sort=price,name")).toEqual([
-    "a kopi",
-    "b Kopi",
-    "Teh",
-    "Susu",
-  ]);
-  expect(
-    await names(
-      "filter[status][eq]=active&filter[name][contains]=kopi&sort=-createdAt",
-    ),
-  ).toEqual(["b Kopi"]);
+const year = new Date().getUTCFullYear();
+test.each([
+  [
+    "price range",
+    "filter[price][gte]=1000&filter[price][lte]=5000",
+    ["Teh", "a kopi", "b Kopi"],
+  ],
+  [
+    "one period",
+    `filter[createdAt][gte]=${year}-01-01T00:00:00Z&filter[createdAt][lt]=${year + 1}-01-01T00:00:00Z`,
+    ["Susu", "Teh", "a kopi", "b Kopi"],
+  ],
+  ["newest first", "sort=-createdAt", ["Susu", "Teh", "a kopi", "b Kopi"]],
+  [
+    "cheapest, then name",
+    "sort=price,name",
+    ["a kopi", "b Kopi", "Teh", "Susu"],
+  ],
+  [
+    "combined",
+    "filter[status][eq]=active&filter[name][contains]=kopi&sort=-createdAt",
+    ["b Kopi"],
+  ],
+])("the recipe works: %s", async (_, query, names) => {
+  const { data } = await listed(`${mine}&${query}`);
+  expect(data.map((p) => p.name)).toEqual(names);
+});
 
+test("the total counts the filtered products only", async () => {
   const page = await listed(`${mine}&filter[status][neq]=sold&limit=2`);
   expect(page.meta.pagination).toEqual({
     page: 1,
@@ -275,7 +309,7 @@ test.each([
 ])("List rejects %s", async (query, field) => {
   const res = await list(query);
   expect(res.status).toBe(400);
-  expect(await checkContract(res, "GET", "/products")).toMatchObject({
+  expect(await res.json()).toMatchObject({
     error: { code: "INVALID_QUERY", details: [{ field }] },
   });
 });
@@ -294,11 +328,7 @@ test("List reports several wrong parameters together", async () => {
 });
 
 const patch = (id: string, body: object, auth = headers) =>
-  fetch(new URL(`/products/${id}`, server.url), {
-    method: "PATCH",
-    headers: auth,
-    body: JSON.stringify(body),
-  });
+  send("PATCH", `/products/${id}`, { template: "/products/{id}", auth, body });
 const addStored = async (fields: object = {}) =>
   (await (await add(newInput(fields))).json()) as Stored;
 
@@ -314,11 +344,7 @@ test("Update changes the sent fields and the update Audit Fields only", async ()
     { Authorization: `Bearer ${await signToken("user", "1m", actor)}` },
   );
   expect(res.status).toBe(200);
-  const updated = (await checkContract(
-    res,
-    "PATCH",
-    "/products/{id}",
-  )) as Stored;
+  const updated = (await res.json()) as Stored;
   expect(updated).toEqual({
     data: {
       ...added,
@@ -337,16 +363,17 @@ test("Update changes the sent fields and the update Audit Fields only", async ()
   });
 });
 
-test("Update takes the product's own sku, but answers 409 to another's", async () => {
-  const { data: taken } = await addStored();
+test("Update takes the product's own sku", async () => {
   const { data: added } = await addStored();
   expect((await patch(added.id, { sku: added.sku })).status).toBe(200);
+});
 
+test("Update answers 409 to the sku of another product, and changes nothing", async () => {
+  const { data: taken } = await addStored();
+  const { data: added } = await addStored();
   const res = await patch(added.id, { sku: taken.sku, name: "Teh" });
   expect(res.status).toBe(409);
-  expect(await checkContract(res, "PATCH", "/products/{id}")).toMatchObject({
-    error: { code: "CONFLICT" },
-  });
+  expect(await res.json()).toMatchObject({ error: { code: "CONFLICT" } });
   expect(await (await read(added.id)).json()).toMatchObject({
     data: { sku: added.sku, name: added.name },
   });
@@ -363,7 +390,7 @@ test.each([
   const { data: added } = await addStored();
   const res = await patch(added.id, { name: "Teh", ...fields });
   expect(res.status).toBe(400);
-  expect(await checkContract(res, "PATCH", "/products/{id}")).toMatchObject({
+  expect(await res.json()).toMatchObject({
     error: { code: "VALIDATION_ERROR", details: [{ field }] },
   });
   expect(await (await read(added.id)).json()).toMatchObject({ data: added });
@@ -372,37 +399,34 @@ test.each([
 test("Update of an unknown product answers 404", async () => {
   const res = await patch(Bun.randomUUIDv7(), { name: "Teh" });
   expect(res.status).toBe(404);
-  expect(await checkContract(res, "PATCH", "/products/{id}")).toMatchObject({
+  expect(await res.json()).toMatchObject({
     error: { code: "NOT_FOUND" },
   });
 });
 
-const remove = async (
+const callProduct = async (
   method: "DELETE" | "POST",
   path: "" | "/restore" | "/permanent",
   id: string,
   role = "admin",
 ) => {
-  const res = await fetch(new URL(`/products/${id}${path}`, server.url), {
-    method,
-    headers: { Authorization: `Bearer ${await signToken(role)}` },
+  const res = await send(method, `/products/${id}${path}`, {
+    template: `/products/{id}${path}`,
+    auth: { Authorization: `Bearer ${await signToken(role)}` },
   });
-  return {
-    status: res.status,
-    body: await checkContract(res, method, `/products/{id}${path}`),
-  };
+  return { status: res.status, body: await res.json() };
 };
 const softDelete = (id: string, role = "user") =>
-  remove("DELETE", "", id, role);
+  callProduct("DELETE", "", id, role);
 const restore = (id: string, role?: string) =>
-  remove("POST", "/restore", id, role);
+  callProduct("POST", "/restore", id, role);
 const hardDelete = (id: string, role?: string) =>
-  remove("DELETE", "/permanent", id, role);
+  callProduct("DELETE", "/permanent", id, role);
 
 const notFound = { status: 404, body: { error: { code: "NOT_FOUND" } } };
 const conflict = { status: 409, body: { error: { code: "CONFLICT" } } };
 
-test("Soft Delete hides the product, and keeps its sku taken", async () => {
+test("Soft Delete hides the product", async () => {
   const { data: added } = await addStored();
   const bySku = `filter[sku][eq]=${added.sku}`;
 
@@ -418,6 +442,11 @@ test("Soft Delete hides the product, and keeps its sku taken", async () => {
   expect((await read(added.id)).status).toBe(404);
   expect((await patch(added.id, { name: "Teh" })).status).toBe(404);
   expect(await softDelete(added.id)).toMatchObject(notFound);
+});
+
+test("the sku of a soft-deleted product stays taken", async () => {
+  const { data: added } = await addStored();
+  await softDelete(added.id);
   expect((await add(newInput({ sku: added.sku }))).status).toBe(409);
 });
 
@@ -430,18 +459,18 @@ test.each(["true", "1"])(
     const skus = `filter[sku][in]=${gone.sku},${kept.sku}`;
     const query = `${skus}&deleted=${deleted}`;
 
-    const res = await fetch(new URL(`/products?${query}`, server.url), {
-      headers: { Authorization: `Bearer ${await signToken("admin")}` },
+    const res = await list(query, {
+      Authorization: `Bearer ${await signToken("admin")}`,
     });
     expect(res.status).toBe(200);
-    expect(await checkContract(res, "GET", "/products")).toMatchObject({
+    expect(await res.json()).toMatchObject({
       data: [{ id: gone.id }],
       meta: { pagination: { total: 1 } },
     });
 
     const refused = await list(query);
     expect(refused.status).toBe(403);
-    expect(await checkContract(refused, "GET", "/products")).toMatchObject({
+    expect(await refused.json()).toMatchObject({
       error: { code: "FORBIDDEN" },
     });
   },
@@ -465,7 +494,7 @@ test.each(["deleted=yes", "deleted=TRUE", "deleted=1&deleted=1"])(
   async (query) => {
     const res = await list(`${query}&limit=0`);
     expect(res.status).toBe(400);
-    const body = (await checkContract(res, "GET", "/products")) as {
+    const body = (await res.json()) as {
       error: { code: string; details: { field: string }[] };
     };
     expect(body.error.code).toBe("INVALID_QUERY");

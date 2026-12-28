@@ -16,7 +16,7 @@ export function inMemoryProductRepository(): ProductRepository {
     async update(id, changes) {
       const stored = products.get(id);
       if (!stored || stored.deletedAt) return;
-      checkSku(changes.sku, id);
+      if ("sku" in changes) checkSku(changes.sku, id);
       const product = { ...stored, ...changes };
       products.set(id, product);
       return product;
